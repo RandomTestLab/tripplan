@@ -421,3 +421,25 @@ export function updateMember(
     }
   );
 }
+
+export function closeTrip(tripId: string, expectedVersion: number) {
+  return apiFetch<{ trip: TripRecord; summary: TripSummary }>(
+    `/api/trips/${encodeURIComponent(tripId)}/close`,
+    {
+      method: "POST",
+      tripId,
+      body: JSON.stringify({ expectedVersion }),
+    }
+  );
+}
+
+export function reopenTrip(tripId: string, expectedVersion: number) {
+  return apiFetch<{ trip: TripRecord }>(
+    `/api/trips/${encodeURIComponent(tripId)}/reopen`,
+    {
+      method: "POST",
+      tripId,
+      body: JSON.stringify({ expectedVersion }),
+    }
+  );
+}

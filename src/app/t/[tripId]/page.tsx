@@ -2,14 +2,15 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Scale } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { BalancesTab } from "@/components/balances/BalancesTab";
 import { ExpensesTab } from "@/components/expenses/ExpensesTab";
 import { GroupTab } from "@/components/group/GroupTab";
 import { RouteTab } from "@/components/route/RouteTab";
+import { SummaryTab } from "@/components/summary/SummaryTab";
 import { WorkspaceNav, type WorkspaceTab } from "@/components/trip/BottomNav";
 import { InviteModal } from "@/components/trip/InviteModal";
 import { TripHeader } from "@/components/trip/TripHeader";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastStack, type ToastMessage } from "@/components/ui/Toast";
@@ -18,7 +19,6 @@ import {
   setStoredMemberToken,
 } from "@/lib/client/api";
 import { useTripSync } from "@/lib/client/useTripSync";
-import { formatMinorToDisplay } from "@/lib/finance/engine";
 
 export default function TripWorkspacePage({
   params,
@@ -156,7 +156,6 @@ function TripWorkspaceInner({
   }
 
   const { trip, currentMember, members, stops, legs, expenses } = snapshot;
-  const currency = trip.baseCurrency;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
@@ -197,63 +196,26 @@ function TripWorkspaceInner({
         ) : null}
 
         {activeTab === "balances" ? (
-          <section className="space-y-3">
-            <h2 className="text-base font-bold text-slate-900">
-              Live Member Balances
-            </h2>
-            <div className="space-y-2.5">
-              {summary.balances.map((b) => (
-                <div
-                  key={b.memberId}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{b.name}</p>
-                    <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
-                      Paid {formatMinorToDisplay(b.paidMinor, currency)} •
-                      Share {formatMinorToDisplay(b.consumedMinor, currency)}
-                    </p>
-                  </div>
-                  <Badge
-                    tone={
-                      b.netMinor > 0
-                        ? "emerald"
-                        : b.netMinor < 0
-                          ? "rose"
-                          : "neutral"
-                    }
-                  >
-                    <span className="font-mono tabular-nums">
-                      {b.netMinor > 0 ? "+" : ""}
-                      {formatMinorToDisplay(b.netMinor, currency)}
-                    </span>
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </section>
+          <BalancesTab
+            trip={trip}
+            currentMember={currentMember}
+            members={members}
+            summary={summary}
+            expenseCount={expenses.length}
+            onToast={pushToast}
+          />
         ) : null}
 
         {activeTab === "summary" ? (
-          <section className="space-y-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">
-                  {trip.status === "CLOSED"
-                    ? "Final Trip Settlement Report"
-                    : "Live Preview (Trip Open)"}
-                </h2>
-                <Scale className="h-4 w-4 text-indigo-600" />
-              </div>
-              <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                {formatMinorToDisplay(summary.totalCostMinor, currency)}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {summary.settlements.length} simplified transfer(s) • Full
-                charts &amp; close controls arrive in M10.
-              </p>
-            </div>
-          </section>
+          <SummaryTab
+            trip={trip}
+            currentMember={currentMember}
+            members={members}
+            summary={summary}
+            expenseCount={expenses.length}
+            onRefresh={refreshNow}
+            onToast={pushToast}
+          />
         ) : null}
 
         {activeTab === "group" ? (

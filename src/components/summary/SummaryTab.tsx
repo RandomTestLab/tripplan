@@ -1,0 +1,231 @@
+"use client";
+
+import { useState } from "react";
+import { BarChart3, CheckCircle2, Lock, Unlock } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { ClientApiError, closeTrip, reopenTrip } from "@/lib/client/api";
+import { formatStopDateTime } from "@/lib/client/datetime";
+import type {
+  MemberRecord,
+  TripRecord,
+  TripSummary,
+} from "@/lib/client/types";
+import { formatMinorToDisplay } from "@/lib/finance/engine";
+import { CategoryChart } from "./CategoryChart";
+import { DailyTrendChart } from "./DailyTrendChart";
+import { PaidVsConsumedChart } from "./PaidVsConsumedChart";
+import { SettlementCards } from "./SettlementCards";
+
+interface SummaryTabProps {
+  trip: TripRecord;
+  currentMember: MemberRecord;
+  members: MemberRecord[];
+  summary: TripSummary;
+  expenseCount: number;
+  onRefresh: () => Promise<void>;
+  onToast: (
+    tone: "success" | "error" | "info" | "warning",
+    text: string
+  ) => void;
+}
+
+export function SummaryTab({
+  trip,
+  currentMember,
+  members,
+  summary,
+  expenseCount,
+  onRefresh,
+  onToast,
+}: SummaryTabProps) {
+  const [busy, setBusy] = useState(false);
+  const isAdmin = currentMember.role === "ADMIN";
+  const isClosed = trip.status === "CLOSED";
+  const currency = trip.baseCurrency;
+
+  async function handleCloseTrip() {
+    setBusy(true);
+    try {
+      await closeTrip(trip.id, trip.version);
+      await onRefresh();
+      onToast("success", "Trip closed! Final settlement report locked.");
+    } catch (err) {
+      if (err instanceof ClientApiError && err.code === "VERSION_CONFLICT") {
+        onToast(
+          "warning",
+          "Updated by another member — showing latest version"
+        );
+        await onRefresh();
+      } else {
+        onToast(
+          "error",
+          err instanceof Error ? err.message : "Failed to close trip."
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReopenTrip() {
+    setBusy(true);
+    try {
+      await reopenTrip(trip.id, trip.version);
+      await onRefresh();
+      onToast("info", "Trip reopened for edits.");
+    } catch (err) {
+      if (err instanceof ClientApiError && err.code === "VERSION_CONFLICT") {
+        onToast(
+          "warning",
+          "Updated by another member — showing latest version"
+        );
+        await onRefresh();
+      } else {
+        onToast(
+          "error",
+          err instanceof Error ? err.message : "Failed to reopen trip."
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      {/* Status Banner + Admin Close / Reopen Control */}
+      <div
+        className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between ${
+          isClosed
+            ? "border-emerald-200 bg-emerald-50/70"
+            : "border-indigo-200 bg-indigo-50/60"
+        }`}
+      >
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {isClosed ? (
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+            ) : (
+              <BarChart3 className="h-5 w-5 text-indigo-600" />
+            )}
+            <h2 className="text-base font-bold text-slate-900">
+              {isClosed
+                ? "Final Trip Settlement Report"
+                : "Live Preview (Trip Open)"}
+            </h2>
+            <Badge tone={isClosed ? "emerald" : "indigo"}>
+              {isClosed ? "FINALIZED" : "OPEN"}
+            </Badge>
+          </div>
+          <p className="text-xs text-slate-600">
+            {isClosed
+              ? `Closed ${trip.closedAt ? formatStopDateTime(trip.closedAt, trip.timezone) : ""}. All expense, route, and member edits are locked.`
+              : "Expenses and route stops can still be added. Close the trip when ready to lock the final settlement."}
+          </p>
+        </div>
+
+        {isAdmin ? (
+          <div className="shrink-0">
+            {isClosed ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleReopenTrip()}
+              >
+                <Unlock className="h-4 w-4" />
+                {busy ? "Reopening..." : "Reopen Trip"}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleCloseTrip()}
+              >
+                <Lock className="h-4 w-4" />
+                {busy ? "Closing..." : "Close Trip"}
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      {expenseCount === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <BarChart3 className="mx-auto h-9 w-9 text-slate-400" />
+          <h3 className="mt-3 text-base font-bold text-slate-900">
+            Log at least one expense to generate analytics &amp; settlement
+          </h3>
+          <p className="mt-1 text-xs text-slate-500">
+            Once expenses are logged, category breakdown, daily trend, paid vs.
+            consumed, and simplified settlement transfers appear here.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* KPI Row */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                Total Trip Cost
+              </p>
+              <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums sm:text-xl">
+                {formatMinorToDisplay(summary.totalCostMinor, currency)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                Per-Member Avg
+              </p>
+              <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums sm:text-xl">
+                {formatMinorToDisplay(summary.averagePerMemberMinor, currency)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                Expenses Logged
+              </p>
+              <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums sm:text-xl">
+                {expenseCount}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                Transfers Needed
+              </p>
+              <p className="mt-1 font-mono text-lg font-bold text-indigo-700 tabular-nums sm:text-xl">
+                {summary.settlements.length}
+              </p>
+            </div>
+          </div>
+
+          <SettlementCards
+            tripName={trip.name}
+            currency={currency}
+            settlements={summary.settlements}
+            members={members}
+            onToast={onToast}
+          />
+
+          <CategoryChart
+            categories={summary.categoryBreakdown}
+            currency={currency}
+          />
+
+          <DailyTrendChart
+            dailyTrend={summary.dailyTrend}
+            currency={currency}
+            timezone={trip.timezone}
+          />
+
+          <PaidVsConsumedChart
+            paidVsConsumed={summary.paidVsConsumed}
+            currency={currency}
+          />
+        </>
+      )}
+    </section>
+  );
+}
