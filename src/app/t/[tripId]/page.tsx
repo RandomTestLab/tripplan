@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, MapPin, Receipt, Scale, Users } from "lucide-react";
+import { AlertCircle, Receipt, Scale, Users } from "lucide-react";
+import { RouteTab } from "@/components/route/RouteTab";
 import { WorkspaceNav, type WorkspaceTab } from "@/components/trip/BottomNav";
 import { InviteModal } from "@/components/trip/InviteModal";
 import { TripHeader } from "@/components/trip/TripHeader";
@@ -91,6 +92,17 @@ function TripWorkspaceInner({
     lastSyncedAt,
     refreshNow,
   } = useTripSync(tripId);
+
+  const pushToast = useCallback(
+    (tone: ToastMessage["tone"], text: string) => {
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev, { id, tone, text }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 4500);
+    },
+    [setToasts]
+  );
 
   if (loading && !snapshot) {
     return (
@@ -231,58 +243,14 @@ function TripWorkspaceInner({
         ) : null}
 
         {activeTab === "route" ? (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
-                Route Timeline ({stops.length} stops • {legs.length} legs)
-              </h2>
-              <Badge tone="neutral">v{trip.routeVersion}</Badge>
-            </div>
-            <div className="space-y-2">
-              {stops.map((stop, idx) => {
-                const nextLeg = legs.find((l) => l.fromStopId === stop.id);
-                return (
-                  <div key={stop.id} className="space-y-2">
-                    <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                      <div className="flex items-center gap-3">
-                        <MapPin className="h-4 w-4 text-indigo-600" />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-slate-900">
-                              {stop.name}
-                            </span>
-                            <Badge
-                              tone={
-                                idx === 0 || idx === stops.length - 1
-                                  ? "indigo"
-                                  : "neutral"
-                              }
-                            >
-                              {idx === 0
-                                ? "Origin"
-                                : idx === stops.length - 1
-                                  ? "Destination"
-                                  : `Stop #${idx}`}
-                            </Badge>
-                          </div>
-                          {stop.notes ? (
-                            <p className="mt-0.5 text-xs text-slate-500">
-                              {stop.notes}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                    {nextLeg ? (
-                      <div className="pl-6">
-                        <Badge tone="neutral">{nextLeg.travelMode}</Badge>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <RouteTab
+            trip={trip}
+            currentMember={currentMember}
+            stops={stops}
+            legs={legs}
+            onRefresh={refreshNow}
+            onToast={pushToast}
+          />
         ) : null}
 
         {activeTab === "balances" ? (

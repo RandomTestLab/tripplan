@@ -1,8 +1,11 @@
 import type { CurrencyCode, TripSummary } from "@/lib/finance/types";
 import type {
+  LegRecord,
   MemberRecord,
   RecentTripEntry,
+  StopRecord,
   SyncStatusResponse,
+  TravelMode,
   TripRecord,
   TripSnapshot,
   TripStatus,
@@ -218,5 +221,116 @@ export function syncTrip(
   return apiFetch<SyncStatusResponse>(
     `/api/trips/${encodeURIComponent(tripId)}/sync?sinceVersion=${sinceVersion}`,
     { tripId }
+  );
+}
+
+export interface StopOverlapWarning {
+  code: "OVERLAPPING_STOP_TIMES";
+  stopId: string;
+}
+
+export interface CreateStopPayload {
+  name: string;
+  afterStopId?: string;
+  beforeStopId?: string;
+  plannedArrival?: string | null;
+  plannedDeparture?: string | null;
+  durationMinutes?: number | null;
+  notes?: string;
+  incomingMode?: TravelMode;
+  outgoingMode?: TravelMode;
+}
+
+export function createStop(tripId: string, payload: CreateStopPayload) {
+  return apiFetch<{
+    stop: StopRecord;
+    stops: StopRecord[];
+    legs: LegRecord[];
+    routeVersion: number;
+    warnings: StopOverlapWarning[];
+  }>(`/api/trips/${encodeURIComponent(tripId)}/stops`, {
+    method: "POST",
+    tripId,
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface UpdateStopPayload {
+  name?: string;
+  plannedArrival?: string | null;
+  plannedDeparture?: string | null;
+  durationMinutes?: number | null;
+  notes?: string;
+  expectedVersion: number;
+}
+
+export function updateStop(
+  tripId: string,
+  stopId: string,
+  payload: UpdateStopPayload
+) {
+  return apiFetch<{
+    stop: StopRecord;
+    warnings: StopOverlapWarning[];
+  }>(
+    `/api/trips/${encodeURIComponent(tripId)}/stops/${encodeURIComponent(stopId)}`,
+    {
+      method: "PATCH",
+      tripId,
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteStop(
+  tripId: string,
+  stopId: string,
+  expectedRouteVersion?: number
+) {
+  const query =
+    expectedRouteVersion !== undefined
+      ? `?expectedRouteVersion=${expectedRouteVersion}`
+      : "";
+  return apiFetch<{
+    stops: StopRecord[];
+    legs: LegRecord[];
+    routeVersion: number;
+  }>(
+    `/api/trips/${encodeURIComponent(tripId)}/stops/${encodeURIComponent(stopId)}${query}`,
+    {
+      method: "DELETE",
+      tripId,
+    }
+  );
+}
+
+export function reorderStops(
+  tripId: string,
+  stopIds: string[],
+  expectedRouteVersion: number
+) {
+  return apiFetch<{
+    stops: StopRecord[];
+    legs: LegRecord[];
+    routeVersion: number;
+  }>(`/api/trips/${encodeURIComponent(tripId)}/stops/reorder`, {
+    method: "POST",
+    tripId,
+    body: JSON.stringify({ stopIds, expectedRouteVersion }),
+  });
+}
+
+export function updateLeg(
+  tripId: string,
+  legId: string,
+  payload: { travelMode?: TravelMode; notes?: string; expectedVersion: number }
+) {
+  return apiFetch<{ leg: LegRecord }>(
+    `/api/trips/${encodeURIComponent(tripId)}/legs/${encodeURIComponent(legId)}`,
+    {
+      method: "PATCH",
+      tripId,
+      body: JSON.stringify(payload),
+    }
   );
 }
