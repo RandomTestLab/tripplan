@@ -2,7 +2,9 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Receipt, Scale, Users } from "lucide-react";
+import { AlertCircle, Scale } from "lucide-react";
+import { ExpensesTab } from "@/components/expenses/ExpensesTab";
+import { GroupTab } from "@/components/group/GroupTab";
 import { RouteTab } from "@/components/route/RouteTab";
 import { WorkspaceNav, type WorkspaceTab } from "@/components/trip/BottomNav";
 import { InviteModal } from "@/components/trip/InviteModal";
@@ -155,10 +157,6 @@ function TripWorkspaceInner({
 
   const { trip, currentMember, members, stops, legs, expenses } = snapshot;
   const currency = trip.baseCurrency;
-  const myBalance = summary.balances.find(
-    (b) => b.memberId === currentMember.id
-  );
-  const memberNameById = new Map(members.map((m) => [m.id, m.name]));
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
@@ -176,70 +174,15 @@ function TripWorkspaceInner({
 
       <main className="mx-auto max-w-[1120px] px-4 pt-4">
         {activeTab === "expenses" ? (
-          <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <div>
-                <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                  Your Net Balance
-                </p>
-                <p
-                  className={`mt-0.5 font-mono text-xl font-bold tabular-nums ${
-                    (myBalance?.netMinor ?? 0) > 0
-                      ? "text-emerald-600"
-                      : (myBalance?.netMinor ?? 0) < 0
-                        ? "text-rose-600"
-                        : "text-slate-800"
-                  }`}
-                >
-                  {(myBalance?.netMinor ?? 0) > 0 ? "+" : ""}
-                  {formatMinorToDisplay(myBalance?.netMinor ?? 0, currency)}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                  Total Trip Spend
-                </p>
-                <p className="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
-                  {formatMinorToDisplay(summary.totalCostMinor, currency)}
-                </p>
-              </div>
-            </div>
-
-            {expenses.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                <Receipt className="mx-auto h-8 w-8 text-slate-400" />
-                <h2 className="mt-3 text-base font-bold text-slate-900">
-                  No expenses logged yet
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Quick expense entry sheet will appear here in M09.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {expenses.map((exp) => (
-                  <div
-                    key={exp.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">
-                        {exp.title}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        Paid by{" "}
-                        {memberNameById.get(exp.paidByMemberId) ?? "Member"} •{" "}
-                        {exp.category} • {exp.splits.length} split
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                      {formatMinorToDisplay(exp.amountMinor, currency)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <ExpensesTab
+            trip={trip}
+            currentMember={currentMember}
+            members={members}
+            expenses={expenses}
+            summary={summary}
+            onRefresh={refreshNow}
+            onToast={pushToast}
+          />
         ) : null}
 
         {activeTab === "route" ? (
@@ -314,43 +257,14 @@ function TripWorkspaceInner({
         ) : null}
 
         {activeTab === "group" ? (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
-                Trip Group ({members.length})
-              </h2>
-              <Users className="h-4 w-4 text-slate-500" />
-            </div>
-            <div className="space-y-2.5">
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ backgroundColor: m.avatarColor }}
-                    />
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">
-                        {m.name}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Joined {new Date(m.joinedAt).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone={m.role === "ADMIN" ? "indigo" : "neutral"}>
-                      {m.role}
-                    </Badge>
-                    {m.leftAt ? <Badge tone="amber">Left</Badge> : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          <GroupTab
+            trip={trip}
+            currentMember={currentMember}
+            members={members}
+            summary={summary}
+            onRefresh={refreshNow}
+            onToast={pushToast}
+          />
         ) : null}
       </main>
 

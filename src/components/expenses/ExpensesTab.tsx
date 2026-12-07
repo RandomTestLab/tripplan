@@ -1,0 +1,269 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Lock, Plus, Receipt } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import {
+  ClientApiError,
+  createExpense,
+  deleteExpense,
+  updateExpense,
+} from "@/lib/client/api";
+import type {
+  ExpenseRecord,
+  MemberRecord,
+  TripRecord,
+  TripSummary,
+} from "@/lib/client/types";
+import { formatMinorToDisplay } from "@/lib/finance/engine";
+import { buildMemberNameMap, ExpenseCard } from "./ExpenseCard";
+import {
+  ExpenseSheet,
+  type ExpenseSheetSubmitPayload,
+} from "./ExpenseSheet";
+
+interface ExpensesTabProps {
+  trip: TripRecord;
+  currentMember: MemberRecord;
+  members: MemberRecord[];
+  expenses: ExpenseRecord[];
+  summary: TripSummary;
+  onRefresh: () => Promise<void>;
+  onToast: (
+    tone: "success" | "error" | "info" | "warning",
+    text: string
+  ) => void;
+}
+
+export function ExpensesTab({
+  trip,
+  currentMember,
+  members,
+  expenses,
+  summary,
+  onRefresh,
+  onToast,
+}: ExpensesTabProps) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(
+    null
+  );
+  const [busy, setBusy] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+
+  const isClosed = trip.status === "CLOSED";
+  const isLeftNonAdmin =
+    currentMember.role !== "ADMIN" && currentMember.leftAt !== null;
+  const canCreate = !isClosed && !isLeftNonAdmin;
+
+  const memberNameById = useMemo(() => buildMemberNameMap(members), [members]);
+  const myBalance = summary.balances.find(
+    (b) => b.memberId === currentMember.id
+  );
+  const currency = trip.baseCurrency;
+
+  function openCreateSheet() {
+    setEditingExpense(null);
+    setSheetError(null);
+    setSheetOpen(true);
+  }
+
+  function openEditSheet(expense: ExpenseRecord) {
+    setEditingExpense(expense);
+    setSheetError(null);
+    setSheetOpen(true);
+  }
+
+  async function handleSubmit(payload: ExpenseSheetSubmitPayload) {
+    setBusy(true);
+    setSheetError(null);
+    try {
+      if (editingExpense) {
+        await updateExpense(trip.id, editingExpense.id, {
+          ...payload,
+          expectedVersion: payload.expectedVersion ?? editingExpense.version,
+        });
+        await onRefresh();
+        setSheetOpen(false);
+        onToast("success", `Updated "${payload.title}".`);
+      } else {
+        await createExpense(trip.id, payload);
+        await onRefresh();
+        setSheetOpen(false);
+        onToast("success", `Added "${payload.title}".`);
+      }
+    } catch (err) {
+      if (
+        editingExpense &&
+        err instanceof ClientApiError &&
+        err.code === "VERSION_CONFLICT"
+      ) {
+        onToast(
+          "warning",
+          "Updated by another member — showing latest version"
+        );
+        const currentRecord = err.details?.currentRecord as
+          | ExpenseRecord
+          | undefined;
+        if (currentRecord) {
+          setEditingExpense(currentRecord);
+        }
+        setSheetError(
+          "Updated by another member — latest expense values loaded above."
+        );
+        await onRefresh();
+      } else {
+        setSheetError(
+          err instanceof Error ? err.message : "Failed to save expense."
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete(expense: ExpenseRecord) {
+    setBusy(true);
+    try {
+      await deleteExpense(trip.id, expense.id);
+      await onRefresh();
+      onToast("success", `Deleted "${expense.title}".`);
+    } catch (err) {
+      onToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to delete expense."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      {/* Persistent Top Balance Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+            Your Net Balance
+          </p>
+          <p
+            className={`mt-0.5 font-mono text-xl font-bold tabular-nums ${
+              (myBalance?.netMinor ?? 0) > 0
+                ? "text-emerald-600"
+                : (myBalance?.netMinor ?? 0) < 0
+                  ? "text-rose-600"
+                  : "text-slate-800"
+            }`}
+          >
+            {(myBalance?.netMinor ?? 0) > 0 ? "+" : ""}
+            {formatMinorToDisplay(myBalance?.netMinor ?? 0, currency)}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="text-right">
+            <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              Total Trip Spend
+            </p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
+              {formatMinorToDisplay(summary.totalCostMinor, currency)}
+            </p>
+          </div>
+          {canCreate ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={openCreateSheet}
+              className="hidden sm:inline-flex"
+            >
+              <Plus className="h-4 w-4" />
+              Add Expense
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {!canCreate ? (
+        <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+          <Lock className="h-4 w-4 shrink-0" />
+          {isClosed
+            ? "Expenses are locked because this trip is closed."
+            : "Read-only: Left members cannot log or modify expenses."}
+        </div>
+      ) : null}
+
+      {expenses.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <Receipt className="mx-auto h-9 w-9 text-slate-400" />
+          <h2 className="mt-3 text-base font-bold text-slate-900">
+            No expenses logged yet
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Log a stay, meal, or ride — equal or exact splits update balances
+            instantly.
+          </p>
+          {canCreate ? (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={openCreateSheet}
+              className="mt-4"
+            >
+              <Plus className="h-4 w-4" />
+              Add First Expense
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {expenses.map((expense) => {
+            const canMutate =
+              canCreate &&
+              (currentMember.role === "ADMIN" ||
+                expense.createdByMemberId === currentMember.id);
+
+            return (
+              <ExpenseCard
+                key={expense.id}
+                expense={expense}
+                currency={currency}
+                timezone={trip.timezone}
+                memberNameById={memberNameById}
+                canMutate={canMutate}
+                busy={busy}
+                onEdit={() => openEditSheet(expense)}
+                onDelete={() => void handleDelete(expense)}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Persistent Floating Action Button for 4-tap entry */}
+      {canCreate ? (
+        <button
+          type="button"
+          onClick={openCreateSheet}
+          aria-label="Add Expense"
+          className="fixed right-4 bottom-20 z-20 inline-flex h-14 items-center gap-2 rounded-full bg-indigo-600 px-5 text-sm font-bold text-white shadow-lg transition-transform hover:bg-indigo-700 active:scale-95 md:right-8 md:bottom-8"
+        >
+          <Plus className="h-5 w-5" />
+          <span>Add Expense</span>
+        </button>
+      ) : null}
+
+      <ExpenseSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        currency={currency}
+        timezone={trip.timezone}
+        members={members}
+        currentMember={currentMember}
+        editingExpense={editingExpense}
+        submitting={busy}
+        serverError={sheetError}
+        onSubmit={handleSubmit}
+      />
+    </section>
+  );
+}

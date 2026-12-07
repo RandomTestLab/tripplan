@@ -1,5 +1,12 @@
-import type { CurrencyCode, TripSummary } from "@/lib/finance/types";
 import type {
+  CurrencyCode,
+  ExpenseCategory,
+  MemberRole,
+  SplitType,
+  TripSummary,
+} from "@/lib/finance/types";
+import type {
+  ExpenseRecord,
   LegRecord,
   MemberRecord,
   RecentTripEntry,
@@ -327,6 +334,86 @@ export function updateLeg(
 ) {
   return apiFetch<{ leg: LegRecord }>(
     `/api/trips/${encodeURIComponent(tripId)}/legs/${encodeURIComponent(legId)}`,
+    {
+      method: "PATCH",
+      tripId,
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export interface CreateExpensePayload {
+  title: string;
+  amountMinor: number;
+  category: ExpenseCategory;
+  expenseAt: string;
+  paidByMemberId: string;
+  splitType: SplitType;
+  isUpfront: boolean;
+  notes?: string;
+  participantIds?: string[];
+  exactSplits?: Array<{ memberId: string; shareMinor: number }>;
+}
+
+export function createExpense(tripId: string, payload: CreateExpensePayload) {
+  return apiFetch<{ expense: ExpenseRecord; summary: TripSummary }>(
+    `/api/trips/${encodeURIComponent(tripId)}/expenses`,
+    {
+      method: "POST",
+      tripId,
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export interface UpdateExpensePayload extends Partial<CreateExpensePayload> {
+  expectedVersion: number;
+}
+
+export function updateExpense(
+  tripId: string,
+  expenseId: string,
+  payload: UpdateExpensePayload
+) {
+  return apiFetch<{ expense: ExpenseRecord; summary: TripSummary }>(
+    `/api/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}`,
+    {
+      method: "PATCH",
+      tripId,
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteExpense(tripId: string, expenseId: string) {
+  return apiFetch<{ deletedId: string; summary: TripSummary }>(
+    `/api/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}`,
+    {
+      method: "DELETE",
+      tripId,
+    }
+  );
+}
+
+export interface UpdateMemberPayload {
+  role?: MemberRole;
+  joinedAt?: string;
+  leftAt?: string | null;
+  recalculateExistingSplits?: boolean;
+  expectedVersion: number;
+}
+
+export function updateMember(
+  tripId: string,
+  memberId: string,
+  payload: UpdateMemberPayload
+) {
+  return apiFetch<{
+    member: MemberRecord;
+    warnings: string[];
+    recalculatedExpenseIds: string[];
+  }>(
+    `/api/trips/${encodeURIComponent(tripId)}/members/${encodeURIComponent(memberId)}`,
     {
       method: "PATCH",
       tripId,
