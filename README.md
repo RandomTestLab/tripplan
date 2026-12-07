@@ -12,13 +12,29 @@
 
 ---
 
-## Live Walkthrough Views
+## Screenshots
 
-Explore these screens directly on [https://tripplan-brown.vercel.app/](https://tripplan-brown.vercel.app/) (tested at `375px` mobile and `1280px` desktop widths):
-- **Route Tab:** Vertical stop timeline (`Mumbai → Ratnagiri → Panaji → Palolem`) with clickable 6-mode leg pills (`train`, `car`, `bike`) and 2-tap `+ Add Stop` mid-route insertion.
-- **Expenses Tab & Quick Sheet:** Top net-balance strip, search/filter chips, `+ Add Expense` 4-tap sheet, and collapsed `"Outside trip dates at this time"` late-joiner/early-leaver disclosure with Admin override toggle.
-- **Balances Tab:** Live Paid / Consumed / Net breakdown and minimized transfer cards with `UPI` deep links.
-- **Summary / Report Tab:** Total Cost & Per-Member Average KPIs, Recharts Category Donut, Day-wise Bar chart (with upfront toggle), Paid vs. Consumed Grouped Bar chart, CSV export, and printable PDF report.
+Captured directly from the live deployment (`https://tripplan-brown.vercel.app`) on the seeded **`GOA2026`** demo trip:
+
+### 1. Collaborative Route Timeline (Desktop)
+![Route Timeline showing Mumbai to Ratnagiri to Panaji to Palolem with transport pills](docs/screenshots/01-route-desktop.png)
+*4-stop Goa Coastal Roadtrip (`Mumbai → Ratnagiri → Panaji → Palolem`) with clickable transport mode pills (`Train`, `Car / Cab`, `Bike / Two-Wheeler`) and mid-route `+ Add Stop` insertion.*
+
+### 2. Late-Joiner Exclusion & Admin Override (Desktop)
+![Add Expense modal showing Dec 2 date and Diya excluded outside trip dates with Admin override toggle](docs/screenshots/02-expense-late-joiner.png)
+*Expense sheet set to `2026-12-02 12:00` automatically places Diya (`Joined 3 Dec, 10:00`) under `"Outside trip dates at this time (1)"` with a single-tap Admin `"Override & Include"` control.*
+
+### 3. Live Member Balances & Minimized Settlement Plan (Desktop)
+![Balances tab showing Aarav, Diya, Bhavna, and Chirag net balances and 3-transfer settlement plan](docs/screenshots/03-balances-desktop.png)
+*Real-time integer-paise balance ledger (`Aarav +₹8,349.99`, `Diya -₹1,666.66`, `Bhavna -₹2,750.00`, `Chirag -₹3,933.33`) paired with a 3-transfer debt minimization plan and `UPI` deep links.*
+
+### 4. Final Trip Settlement Report & Analytics (Closed Trip)
+![Final Trip Settlement Report showing total cost, minimized transfers, Recharts donut, day-wise bar, and paid vs consumed charts](docs/screenshots/04-settlement-report.png)
+*Closed trip snapshot displaying `₹23,100.00` total spend, 3 minimized transfers, Category Donut breakdown, Day-wise spending trend, and Paid vs. Consumed comparison chart + table.*
+
+### 5. Mobile-First Layout (390×844)
+![Mobile view of GOA2026 trip workspace with bottom navigation and zero horizontal overflow](docs/screenshots/05-mobile-view.png)
+*`390×844` mobile layout with sticky evaluator switcher, net balance card, filter chips, `>=44px` tap targets, and persistent bottom navigation.*
 
 ---
 
