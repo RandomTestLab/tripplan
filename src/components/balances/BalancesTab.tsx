@@ -122,8 +122,8 @@ export function BalancesTab({
       </div>
 
       <SettlementCards
-        tripName={trip.name}
-        currency={currency}
+        trip={trip}
+        totalCostMinor={summary.totalCostMinor}
         settlements={summary.settlements}
         members={members}
         onToast={onToast}

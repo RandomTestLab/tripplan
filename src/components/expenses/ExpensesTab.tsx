@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Lock, Plus, Receipt } from "lucide-react";
+import { Download, Lock, Plus, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ClientApiError,
@@ -15,12 +15,25 @@ import type {
   TripRecord,
   TripSummary,
 } from "@/lib/client/types";
+import { downloadExpensesCsv } from "@/lib/export";
 import { formatMinorToDisplay } from "@/lib/finance/engine";
 import { buildMemberNameMap, ExpenseCard } from "./ExpenseCard";
+import {
+  ExpenseFilters,
+  type ExpenseFilterState,
+} from "./ExpenseFilters";
 import {
   ExpenseSheet,
   type ExpenseSheetSubmitPayload,
 } from "./ExpenseSheet";
+
+const DEFAULT_FILTERS: ExpenseFilterState = {
+  query: "",
+  category: "all",
+  memberId: "all",
+  overridesOnly: false,
+  upfrontOnly: false,
+};
 
 interface ExpensesTabProps {
   trip: TripRecord;
@@ -50,6 +63,7 @@ export function ExpensesTab({
   );
   const [busy, setBusy] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
+  const [filters, setFilters] = useState<ExpenseFilterState>(DEFAULT_FILTERS);
 
   const isClosed = trip.status === "CLOSED";
   const isLeftNonAdmin =
@@ -61,6 +75,41 @@ export function ExpensesTab({
     (b) => b.memberId === currentMember.id
   );
   const currency = trip.baseCurrency;
+
+  const filteredExpenses = useMemo(() => {
+    const q = filters.query.trim().toLowerCase();
+    return expenses.filter((exp) => {
+      if (filters.category !== "all" && exp.category !== filters.category) {
+        return false;
+      }
+      if (
+        filters.overridesOnly &&
+        !exp.splits.some((split) => split.isOverride)
+      ) {
+        return false;
+      }
+      if (filters.upfrontOnly && !exp.isUpfront) {
+        return false;
+      }
+      if (filters.memberId !== "all") {
+        const involved =
+          exp.paidByMemberId === filters.memberId ||
+          exp.splits.some((split) => split.memberId === filters.memberId);
+        if (!involved) return false;
+      }
+      if (q) {
+        const payerName = (
+          memberNameById.get(exp.paidByMemberId) ?? ""
+        ).toLowerCase();
+        const matches =
+          exp.title.toLowerCase().includes(q) ||
+          exp.notes.toLowerCase().includes(q) ||
+          payerName.includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [expenses, filters, memberNameById]);
 
   function openCreateSheet() {
     setEditingExpense(null);
@@ -169,6 +218,20 @@ export function ExpensesTab({
               {formatMinorToDisplay(summary.totalCostMinor, currency)}
             </p>
           </div>
+          {expenses.length > 0 ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                downloadExpensesCsv({ trip, expenses, members });
+                onToast("success", "Exported expenses CSV.");
+              }}
+              className="hidden sm:inline-flex"
+            >
+              <Download className="h-4 w-4" />
+              CSV
+            </Button>
+          ) : null}
           {canCreate ? (
             <Button
               variant="primary"
@@ -215,27 +278,54 @@ export function ExpensesTab({
           ) : null}
         </div>
       ) : (
-        <div className="space-y-2.5">
-          {expenses.map((expense) => {
-            const canMutate =
-              canCreate &&
-              (currentMember.role === "ADMIN" ||
-                expense.createdByMemberId === currentMember.id);
+        <div className="space-y-3">
+          <ExpenseFilters
+            filters={filters}
+            members={members}
+            totalCount={expenses.length}
+            filteredCount={filteredExpenses.length}
+            onChange={setFilters}
+            onReset={() => setFilters(DEFAULT_FILTERS)}
+          />
 
-            return (
-              <ExpenseCard
-                key={expense.id}
-                expense={expense}
-                currency={currency}
-                timezone={trip.timezone}
-                memberNameById={memberNameById}
-                canMutate={canMutate}
-                busy={busy}
-                onEdit={() => openEditSheet(expense)}
-                onDelete={() => void handleDelete(expense)}
-              />
-            );
-          })}
+          {filteredExpenses.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+              <p className="text-sm font-semibold text-slate-700">
+                No expenses match your current filters.
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={() => setFilters(DEFAULT_FILTERS)}
+              >
+                Reset Filters
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredExpenses.map((expense) => {
+                const canMutate =
+                  canCreate &&
+                  (currentMember.role === "ADMIN" ||
+                    expense.createdByMemberId === currentMember.id);
+
+                return (
+                  <ExpenseCard
+                    key={expense.id}
+                    expense={expense}
+                    currency={currency}
+                    timezone={trip.timezone}
+                    memberNameById={memberNameById}
+                    canMutate={canMutate}
+                    busy={busy}
+                    onEdit={() => openEditSheet(expense)}
+                    onDelete={() => void handleDelete(expense)}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

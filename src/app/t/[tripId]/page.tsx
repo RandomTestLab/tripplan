@@ -220,8 +220,8 @@ function TripWorkspaceInner({
             trip={trip}
             currentMember={currentMember}
             members={members}
+            expenses={expenses}
             summary={summary}
-            expenseCount={expenses.length}
             onRefresh={refreshNow}
             onToast={pushToast}
           />

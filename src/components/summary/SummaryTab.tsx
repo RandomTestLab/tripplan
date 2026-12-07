@@ -1,16 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, CheckCircle2, Lock, Unlock } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle2,
+  Download,
+  Lock,
+  Printer,
+  Unlock,
+} from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ClientApiError, closeTrip, reopenTrip } from "@/lib/client/api";
 import { formatStopDateTime } from "@/lib/client/datetime";
 import type {
+  ExpenseRecord,
   MemberRecord,
   TripRecord,
   TripSummary,
 } from "@/lib/client/types";
+import { downloadExpensesCsv } from "@/lib/export";
 import { formatMinorToDisplay } from "@/lib/finance/engine";
 import { CategoryChart } from "./CategoryChart";
 import { DailyTrendChart } from "./DailyTrendChart";
@@ -21,8 +30,8 @@ interface SummaryTabProps {
   trip: TripRecord;
   currentMember: MemberRecord;
   members: MemberRecord[];
+  expenses: ExpenseRecord[];
   summary: TripSummary;
-  expenseCount: number;
   onRefresh: () => Promise<void>;
   onToast: (
     tone: "success" | "error" | "info" | "warning",
@@ -34,8 +43,8 @@ export function SummaryTab({
   trip,
   currentMember,
   members,
+  expenses,
   summary,
-  expenseCount,
   onRefresh,
   onToast,
 }: SummaryTabProps) {
@@ -43,6 +52,7 @@ export function SummaryTab({
   const isAdmin = currentMember.role === "ADMIN";
   const isClosed = trip.status === "CLOSED";
   const currency = trip.baseCurrency;
+  const expenseCount = expenses.length;
 
   async function handleCloseTrip() {
     setBusy(true);
@@ -94,7 +104,17 @@ export function SummaryTab({
 
   return (
     <section className="space-y-4">
-      {/* Status Banner + Admin Close / Reopen Control */}
+      <div className="hidden border-b border-slate-300 pb-3 print:block">
+        <h1 className="text-xl font-bold text-slate-900">
+          {trip.name} — Settlement &amp; Expense Report
+        </h1>
+        <p className="text-xs text-slate-600">
+          {trip.origin} → {trip.destination} • {trip.startDate} to{" "}
+          {trip.endDate} • Currency: {trip.baseCurrency} • Status: {trip.status}
+        </p>
+      </div>
+
+      {/* Status Banner + Export / Print / Admin Close Controls */}
       <div
         className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between ${
           isClosed
@@ -125,9 +145,33 @@ export function SummaryTab({
           </p>
         </div>
 
-        {isAdmin ? (
-          <div className="shrink-0">
-            {isClosed ? (
+        <div className="no-print flex flex-wrap items-center gap-2">
+          {expenseCount > 0 ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  downloadExpensesCsv({ trip, expenses, members });
+                  onToast("success", "Exported expenses CSV.");
+                }}
+              >
+                <Download className="h-4 w-4" />
+                Export Expenses CSV
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                <Printer className="h-4 w-4" />
+                Print / Save PDF Report
+              </Button>
+            </>
+          ) : null}
+
+          {isAdmin ? (
+            isClosed ? (
               <Button
                 variant="secondary"
                 size="sm"
@@ -147,9 +191,9 @@ export function SummaryTab({
                 <Lock className="h-4 w-4" />
                 {busy ? "Closing..." : "Close Trip"}
               </Button>
-            )}
-          </div>
-        ) : null}
+            )
+          ) : null}
+        </div>
       </div>
 
       {expenseCount === 0 ? (
@@ -202,8 +246,8 @@ export function SummaryTab({
           </div>
 
           <SettlementCards
-            tripName={trip.name}
-            currency={currency}
+            trip={trip}
+            totalCostMinor={summary.totalCostMinor}
             settlements={summary.settlements}
             members={members}
             onToast={onToast}

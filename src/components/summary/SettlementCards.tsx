@@ -1,15 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, CheckCircle2, Copy } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import type { MemberRecord } from "@/lib/client/types";
+import type { MemberRecord, TripRecord } from "@/lib/client/types";
+import { buildUpiDeepLink, formatWhatsAppSettlement } from "@/lib/export";
 import { formatMinorToDisplay } from "@/lib/finance/engine";
-import type { CurrencyCode, SettlementTransfer } from "@/lib/finance/types";
+import type { SettlementTransfer } from "@/lib/finance/types";
 
 interface SettlementCardsProps {
-  tripName: string;
-  currency: CurrencyCode;
+  trip: TripRecord;
+  totalCostMinor: number;
   settlements: SettlementTransfer[];
   members: MemberRecord[];
   onToast?: (
@@ -19,28 +26,30 @@ interface SettlementCardsProps {
 }
 
 export function SettlementCards({
-  tripName,
-  currency,
+  trip,
+  totalCostMinor,
   settlements,
   members,
   onToast,
 }: SettlementCardsProps) {
   const [copied, setCopied] = useState(false);
   const memberById = new Map(members.map((m) => [m.id, m]));
+  const currency = trip.baseCurrency;
 
-  async function handleCopyText() {
-    const lines = [
-      `${tripName} — Settlement Plan`,
-      ...settlements.map((tx, idx) => {
-        const fromName = memberById.get(tx.fromMemberId)?.name ?? tx.fromMemberId;
-        const toName = memberById.get(tx.toMemberId)?.name ?? tx.toMemberId;
-        return `${idx + 1}. ${fromName} → ${toName}: ${formatMinorToDisplay(tx.amountMinor, currency)}`;
-      }),
-    ];
+  async function handleCopySummary() {
+    const text = formatWhatsAppSettlement({
+      trip,
+      totalCostMinor,
+      settlements,
+      members,
+    });
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(text);
       setCopied(true);
-      onToast?.("success", "Settlement plan copied to clipboard.");
+      onToast?.(
+        "success",
+        "WhatsApp settlement summary copied to clipboard."
+      );
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       onToast?.("error", "Clipboard access unavailable.");
@@ -48,7 +57,7 @@ export function SettlementCards({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+    <div className="print-avoid-break rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-base font-bold text-slate-900">
@@ -65,17 +74,18 @@ export function SettlementCards({
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void handleCopyText()}
+            onClick={() => void handleCopySummary()}
+            className="no-print"
           >
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                Copied
+                Copied Summary
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                Copy Settlement Text
+                Copy Settlement Summary
               </>
             )}
           </Button>
@@ -92,6 +102,16 @@ export function SettlementCards({
           {settlements.map((tx) => {
             const fromMember = memberById.get(tx.fromMemberId);
             const toMember = memberById.get(tx.toMemberId);
+            const toName = toMember?.name ?? tx.toMemberId;
+            const upiUrl =
+              currency === "INR"
+                ? buildUpiDeepLink({
+                    payeeName: toName,
+                    amountMinor: tx.amountMinor,
+                    tripName: trip.name,
+                  })
+                : null;
+
             return (
               <div
                 key={`${tx.fromMemberId}->${tx.toMemberId}`}
@@ -115,13 +135,24 @@ export function SettlementCards({
                         backgroundColor: toMember?.avatarColor ?? "#64748B",
                       }}
                     />
-                    {toMember?.name ?? tx.toMemberId}
+                    {toName}
                   </span>
                 </div>
 
-                <span className="rounded-xl bg-indigo-50 px-3 py-1 font-mono text-sm font-bold text-indigo-700 tabular-nums">
-                  {formatMinorToDisplay(tx.amountMinor, currency)}
-                </span>
+                <div className="flex items-center gap-2">
+                  {upiUrl ? (
+                    <a
+                      href={upiUrl}
+                      className="no-print inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      UPI
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : null}
+                  <span className="rounded-xl bg-indigo-50 px-3 py-1 font-mono text-sm font-bold text-indigo-700 tabular-nums">
+                    {formatMinorToDisplay(tx.amountMinor, currency)}
+                  </span>
+                </div>
               </div>
             );
           })}

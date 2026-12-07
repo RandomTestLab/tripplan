@@ -64,7 +64,7 @@ export function DemoSwitcherBar({
   }
 
   return (
-    <div className="border-b border-indigo-200 bg-indigo-50/85">
+    <div className="no-print border-b border-indigo-200 bg-indigo-50/85">
       <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-2 px-4 py-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800">
           <Sparkles className="h-3.5 w-3.5 text-indigo-600" />

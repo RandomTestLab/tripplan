@@ -41,7 +41,7 @@ export function WorkspaceNav({
       {/* Desktop segmented top bar */}
       <nav
         aria-label="Trip sections"
-        className="mx-auto hidden max-w-[1120px] px-4 pt-4 md:block"
+        className="no-print mx-auto hidden max-w-[1120px] px-4 pt-4 md:block"
       >
         <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
           {TABS.map((tab) => {
@@ -69,7 +69,7 @@ export function WorkspaceNav({
       {/* Mobile fixed bottom bar */}
       <nav
         aria-label="Mobile trip navigation"
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden"
+        className="no-print fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden"
       >
         <div className="grid grid-cols-5">
           {TABS.map((tab) => {
