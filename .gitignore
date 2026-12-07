@@ -1,0 +1,17 @@
+# Environment variables (ignore all real env files, keep the template)
+.env
+.env.local
+.env*.local
+.env.*
+!.env.example
+
+# Dependencies & Next.js build output
+node_modules/
+.next/
+out/
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Optional CLI metadata
+.vercel
+.neon
