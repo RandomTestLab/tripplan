@@ -18,6 +18,7 @@ Declared third-party open-source libraries and tooling used in **WayLedger** (co
 | `@tailwindcss/postcss` | `^4.3.5` | PostCSS plugin for Tailwind CSS v4 |
 | `typescript` | `^5.9.3` | Static type checking (`strict: true`) |
 | `drizzle-kit` | `^0.31.11` | Drizzle schema push & DDL tooling |
+| `pg` | `^8.23.1` | PostgreSQL driver used by `drizzle-kit` schema push |
 | `vitest` | `^5.1.2` | Unit, property, and API integration test runner |
 | `tsx` | `^4.23.15` | TypeScript script runner for database seeding |
 | `dotenv` | `^18.0.10` | Environment variable loading for CLI tooling |
