@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ZodError, type ZodType } from "zod";
+import { ZodError, type ZodType, type ZodTypeDef } from "zod";
 import { FinanceError, type FinanceErrorCode } from "@/lib/finance/types";
 
 /**
@@ -100,7 +100,7 @@ export function handleRouteError(err: unknown): NextResponse {
  */
 export async function parseJsonBody<T>(
   req: Request,
-  schema: ZodType<T>
+  schema: ZodType<T, ZodTypeDef, unknown>
 ): Promise<T> {
   let raw: unknown;
   try {
