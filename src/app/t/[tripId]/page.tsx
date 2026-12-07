@@ -9,6 +9,7 @@ import { GroupTab } from "@/components/group/GroupTab";
 import { RouteTab } from "@/components/route/RouteTab";
 import { SummaryTab } from "@/components/summary/SummaryTab";
 import { WorkspaceNav, type WorkspaceTab } from "@/components/trip/BottomNav";
+import { DemoSwitcherBar } from "@/components/trip/DemoSwitcherBar";
 import { InviteModal } from "@/components/trip/InviteModal";
 import { TripHeader } from "@/components/trip/TripHeader";
 import { Button } from "@/components/ui/Button";
@@ -167,6 +168,14 @@ function TripWorkspaceInner({
         syncWarning={syncWarning}
         onRefresh={() => void refreshNow()}
         onOpenInvite={() => setInviteOpen(true)}
+      />
+
+      <DemoSwitcherBar
+        trip={trip}
+        currentMember={currentMember}
+        members={members}
+        onSwitched={refreshNow}
+        onToast={pushToast}
       />
 
       <WorkspaceNav activeTab={activeTab} onSelectTab={setActiveTab} />

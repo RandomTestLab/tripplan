@@ -443,3 +443,18 @@ export function reopenTrip(tripId: string, expectedVersion: number) {
     }
   );
 }
+
+export async function impersonateDemoMember(
+  tripId: string,
+  memberId: string
+) {
+  const res = await apiFetch<{
+    member: MemberRecord;
+    memberToken: string;
+  }>(`/api/trips/${encodeURIComponent(tripId)}/demo-impersonate`, {
+    method: "POST",
+    body: JSON.stringify({ memberId }),
+  });
+  setStoredMemberToken(tripId, res.memberToken);
+  return res;
+}
