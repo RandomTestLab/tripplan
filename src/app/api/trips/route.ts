@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { withDbRetry } from "@/db";
 import { routeLegs, routeStops, tripMembers, trips } from "@/db/schema";
@@ -9,6 +8,7 @@ import {
   sanitizeMember,
 } from "@/lib/auth";
 import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { orderLegsByStops } from "@/lib/route/topology";
 import {
   createPrefixedId,
   generateJoinCode,
@@ -30,17 +30,7 @@ export async function POST(req: Request) {
 
     const result = await withDbRetry((db) =>
       db.transaction(async (tx) => {
-        let joinCode = generateJoinCode();
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const [existing] = await tx
-            .select({ id: trips.id })
-            .from(trips)
-            .where(eq(trips.joinCode, joinCode))
-            .limit(1);
-          if (!existing) break;
-          joinCode = generateJoinCode();
-        }
-
+        const joinCode = generateJoinCode();
         const tripId = createPrefixedId("trip");
         const memberId = createPrefixedId("mem");
         const originStopId = createPrefixedId("stop");
@@ -128,11 +118,15 @@ export async function POST(req: Request) {
           })
           .returning();
 
+        const orderedStops = [...insertedStops].sort((a, b) =>
+          a.orderRank < b.orderRank ? -1 : a.orderRank > b.orderRank ? 1 : 0
+        );
+
         return {
           trip,
           member: sanitizeMember(member),
-          stops: insertedStops,
-          legs: [leg],
+          stops: orderedStops,
+          legs: orderLegsByStops(orderedStops, [leg]),
         };
       })
     );

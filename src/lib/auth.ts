@@ -141,28 +141,27 @@ export async function resolveTripAuth(
   const tokenHash = hashMemberToken(rawToken);
 
   return withDbRetry(async (db) => {
-    const [trip] = await db
-      .select()
+    const [row] = await db
+      .select({
+        trip: trips,
+        member: tripMembers,
+      })
       .from(trips)
-      .where(eq(trips.id, tripId))
-      .limit(1);
-
-    if (!trip) {
-      throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-    }
-
-    const [member] = await db
-      .select()
-      .from(tripMembers)
-      .where(
+      .leftJoin(
+        tripMembers,
         and(
-          eq(tripMembers.tripId, tripId),
+          eq(tripMembers.tripId, trips.id),
           eq(tripMembers.tokenHash, tokenHash)
         )
       )
+      .where(eq(trips.id, tripId))
       .limit(1);
 
-    if (!member) {
+    if (!row) {
+      throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
+    }
+
+    if (!row.member) {
       const [otherTripMember] = await db
         .select({ id: tripMembers.id })
         .from(tripMembers)
@@ -179,7 +178,7 @@ export async function resolveTripAuth(
       throw new ApiError(401, "UNAUTHORIZED", "Invalid member token.");
     }
 
-    return { trip, currentMember: member };
+    return { trip: row.trip, currentMember: row.member };
   });
 }
 

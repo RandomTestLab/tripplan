@@ -1,12 +1,6 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { withDbRetry } from "@/db";
-import {
-  expenses,
-  routeLegs,
-  routeStops,
-  tripMembers,
-  trips,
-} from "@/db/schema";
+import { expenses, tripMembers, trips } from "@/db/schema";
 import {
   requireAdmin,
   requireTripOpen,
@@ -14,6 +8,7 @@ import {
   sanitizeMember,
 } from "@/lib/auth";
 import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { loadOrderedRoute } from "@/lib/route/topology";
 import { loadTripExpensesWithSplits } from "@/lib/trip-summary";
 import { updateTripSchema } from "@/lib/validation/trip";
 
@@ -31,18 +26,13 @@ export async function GET(
     const { trip, currentMember } = await resolveTripAuth(req, id);
 
     const snapshot = await withDbRetry(async (db) => {
-      const [memberRows, stopRows, legRows, expenseRows] = await Promise.all([
+      const [memberRows, route, expenseRows] = await Promise.all([
         db
           .select()
           .from(tripMembers)
           .where(eq(tripMembers.tripId, id))
           .orderBy(asc(tripMembers.joinedAt), asc(tripMembers.id)),
-        db
-          .select()
-          .from(routeStops)
-          .where(eq(routeStops.tripId, id))
-          .orderBy(sql`${routeStops.orderRank} COLLATE "C" ASC`),
-        db.select().from(routeLegs).where(eq(routeLegs.tripId, id)),
+        loadOrderedRoute(db, id),
         loadTripExpensesWithSplits(db, id),
       ]);
 
@@ -50,8 +40,8 @@ export async function GET(
         trip,
         currentMember: sanitizeMember(currentMember),
         members: memberRows.map(sanitizeMember),
-        stops: stopRows,
-        legs: legRows,
+        stops: route.stops,
+        legs: route.legs,
         expenses: expenseRows,
       };
     });

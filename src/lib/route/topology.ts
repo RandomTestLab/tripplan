@@ -13,7 +13,26 @@ import { ApiError } from "@/lib/http";
 type RouteExecutor = Pick<Database, "select" | "update">;
 
 /**
- * Loads route stops strictly sorted by byte-order collation matching JS fractional-indexing keys.
+ * Sorts route legs in exact route-sequence order matching the ordered stops list.
+ */
+export function orderLegsByStops<
+  TStop extends Pick<RouteStopRow, "id">,
+  TLeg extends Pick<RouteLegRow, "fromStopId" | "toStopId">,
+>(stops: TStop[], legs: TLeg[]): TLeg[] {
+  const stopIndex = new Map(stops.map((stop, idx) => [stop.id, idx]));
+  return [...legs].sort((a, b) => {
+    const fromA = stopIndex.get(a.fromStopId) ?? Number.MAX_SAFE_INTEGER;
+    const fromB = stopIndex.get(b.fromStopId) ?? Number.MAX_SAFE_INTEGER;
+    if (fromA !== fromB) return fromA - fromB;
+    const toA = stopIndex.get(a.toStopId) ?? Number.MAX_SAFE_INTEGER;
+    const toB = stopIndex.get(b.toStopId) ?? Number.MAX_SAFE_INTEGER;
+    return toA - toB;
+  });
+}
+
+/**
+ * Loads route stops strictly sorted by byte-order collation matching JS fractional-indexing keys,
+ * and returns legs sorted along that stop chain.
  */
 export async function loadOrderedRoute(
   executor: RouteExecutor,
@@ -27,7 +46,7 @@ export async function loadOrderedRoute(
       .orderBy(sql`${routeStops.orderRank} COLLATE "C" ASC`),
     executor.select().from(routeLegs).where(eq(routeLegs.tripId, tripId)),
   ]);
-  return { stops, legs };
+  return { stops, legs: orderLegsByStops(stops, legs) };
 }
 
 /**

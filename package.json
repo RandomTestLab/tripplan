@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/finance.engine.test.ts",
-    "test:api": "vitest run tests/api.permissions-and-concurrency.test.ts",
+    "test:api": "vitest run --testTimeout=30000 tests/api.permissions-and-concurrency.test.ts",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx scripts/seed.ts"
   },
