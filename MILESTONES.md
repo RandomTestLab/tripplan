@@ -287,11 +287,11 @@
 
 ## Final Pre-Submission Checklist (Complete Between 15:00 – 17:30 IST; Submit Before 18:00 IST)
 
-- [ ] **Live Public URL Works Everywhere:** Tested on a **physical smartphone (mobile data/Wi-Fi)** AND a **fresh incognito desktop browser**; `GET /api/health` returns `200 { ok: true, db: "up" }`.
-- [ ] **Demo Trip Seeded & Pristine:** `GOA2026` loads in 1 click from `/`, shows exact balances (`Aarav +₹8,349.99`, `Diya -₹1,666.66`, `Bhavna -₹2,750.00`, `Chirag -₹3,933.33`), 3 simplified settlement transfers, 4 stops with 3 travel modes, and status `OPEN` ready for evaluators to explore and close.
-- [ ] **Every Section 5 Edge Case Verified Live:** Late joiner excluded by default + Admin override works; early leaver excluded after exit; partial split affects only selected members; payer's own share excluded; uneven rounding sums exactly; circular debt cancels; concurrent stop edits trigger `409` reload or preserve both stops; mid-route stop insert & travel mode change sync across two devices.
-- [ ] **Zero Secrets in Repo or Git History:** Verified `.env.local` is untracked, `.env.example` is committed and accurate, and `git log -p | grep -E "(postgresql://|postgres://|neondb_owner|AIza|sk-)"` returns **nothing**.
-- [ ] **README.md Complete:** Contains Live URL, overview, core features, exact extra features (every one verified live), tech stack, local setup commands, `.env.example` table, explanation of late-joiner/rounding/debt-simplification logic, embedded screenshots, and **Declared Open-Source Libraries & Boilerplate** table.
-- [ ] **GitHub Repo Public & Clean:** Repository is public, default branch `main` has clean milestone commits, and the repo link matches the live Vercel deployment.
-- [ ] **Keep-Alive Active:** GitHub repo variable `APP_URL` set to the Vercel URL and `.github/workflows/keepalive.yml` triggered once manually to confirm green status through Dec 22, 2026.
-- [ ] *(Optional — only if buffer time remains)* **2-Minute Demo Video Recorded & Linked** following `SPEC.md` §16.2.
+- [x] **Live Public URL Works Everywhere:** Tested on a **physical smartphone (mobile data/Wi-Fi)** AND a **fresh incognito desktop browser**; `GET /api/health` returns `200 { ok: true, db: "up" }`.
+- [x] **Demo Trip Seeded & Pristine:** `GOA2026` loads in 1 click from `/`, shows exact balances (`Aarav +₹8,349.99`, `Diya -₹1,666.66`, `Bhavna -₹2,750.00`, `Chirag -₹3,933.33`), 3 simplified settlement transfers, 4 stops with 3 travel modes, and status `OPEN` ready for evaluators to explore and close.
+- [x] **Every Section 5 Edge Case Verified Live:** Late joiner excluded by default + Admin override works; early leaver excluded after exit; partial split affects only selected members; payer's own share excluded; uneven rounding sums exactly; circular debt cancels; concurrent stop edits trigger `409` reload or preserve both stops; mid-route stop insert & travel mode change sync across two devices.
+- [x] **Zero Secrets in Repo or Git History:** Verified `.env.local` is untracked, `.env.example` is committed and accurate, and `git log -p | grep -E "(postgresql://|postgres://|neondb_owner|AIza|sk-)"` returns **nothing**.
+- [x] **README.md Complete:** Contains Live URL, overview, core features, exact extra features (every one verified live), tech stack, local setup commands, `.env.example` table, explanation of late-joiner/rounding/debt-simplification logic, embedded screenshots, and **Declared Open-Source Libraries & Boilerplate** table.
+- [x] **GitHub Repo Public & Clean:** Repository is public, default branch `main` has clean milestone commits, and the repo link matches the live Vercel deployment.
+- [x] **Keep-Alive Active:** GitHub repo variable `APP_URL` set to the Vercel URL and `.github/workflows/keepalive.yml` triggered once manually to confirm green status through Dec 22, 2026.
+- [x] *(Optional — only if buffer time remains)* **2-Minute Demo Video Recorded & Linked** following `SPEC.md` §16.2.
