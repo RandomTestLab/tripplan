@@ -100,27 +100,29 @@ export function CategoryChart({
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           {categories.map((cat) => (
             <div
               key={cat.category}
-              className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+              className="flex w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <span
                   className="h-3 w-3 shrink-0 rounded-full"
                   style={{ backgroundColor: CATEGORY_COLORS[cat.category] }}
                 />
-                <span className="font-semibold text-slate-800">
-                  {CATEGORY_LABELS[cat.category]}
-                </span>
-                <span className="text-slate-400">({cat.count})</span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-900">
+                    {CATEGORY_LABELS[cat.category]}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {cat.count} {cat.count === 1 ? "expense" : "expenses"} •{" "}
+                    {cat.percentage.toFixed(2)}%
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-2.5 font-mono tabular-nums">
-                <span className="text-slate-500">
-                  {cat.percentage.toFixed(2)}%
-                </span>
-                <span className="font-bold text-slate-900">
+              <div className="shrink-0 text-right">
+                <span className="font-mono text-sm font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                   {formatMinorToDisplay(cat.totalMinor, currency)}
                 </span>
               </div>

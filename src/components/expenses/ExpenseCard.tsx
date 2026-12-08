@@ -89,7 +89,7 @@ export function ExpenseCard({
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
       {/* Row 1: Category Icon + Title left, Amount right */}
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${cat.colorClass}`}
         >

@@ -214,20 +214,20 @@ export function ExpensesTab({
             </span>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-slate-50 px-3 py-2">
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50 px-3.5 py-2.5 sm:block sm:px-3 sm:py-2">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 You Paid
               </p>
-              <p className="mt-0.5 whitespace-nowrap font-mono text-sm font-bold text-slate-900 tabular-nums">
+              <p className="shrink-0 font-mono text-sm font-semibold whitespace-nowrap text-slate-900 tabular-nums sm:mt-0.5 sm:text-base">
                 {formatMinorToDisplay(paidMinor, currency)}
               </p>
             </div>
-            <div className="rounded-xl bg-slate-50 px-3 py-2">
+            <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50 px-3.5 py-2.5 sm:block sm:px-3 sm:py-2">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 Total Trip Spend
               </p>
-              <p className="mt-0.5 whitespace-nowrap font-mono text-sm font-bold text-slate-900 tabular-nums">
+              <p className="shrink-0 font-mono text-sm font-semibold whitespace-nowrap text-slate-900 tabular-nums sm:mt-0.5 sm:text-base">
                 {formatMinorToDisplay(summary.totalCostMinor, currency)}
               </p>
             </div>
