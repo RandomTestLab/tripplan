@@ -7,8 +7,17 @@
 ## Live Demo & Deployment
 
 - **Live Production URL:** [https://tripplan-brown.vercel.app/](https://tripplan-brown.vercel.app/)
+- **Demo Video:** [Watch 2-Minute Walkthrough on YouTube](https://youtu.be/um3pk-bVRwI)
 - **Demo Join Code:** `GOA2026` (**Goa Coastal Roadtrip**)
 - **1-Click Evaluator Mode:** Click **"Try Live Demo Trip (Goa)"** on [https://tripplan-brown.vercel.app/](https://tripplan-brown.vercel.app/) to enter `GOA2026` immediately as **Aarav (Trip Admin)**, then use the top **Evaluator Mode** bar to switch instantaneously between **Aarav (Admin)**, **Bhavna (Member)**, **Chirag (Early Leaver)**, and **Diya (Joined Day 3)**.
+
+---
+
+## Demo Video
+
+[![WayLedger 2-Minute Demo](https://img.youtube.com/vi/um3pk-bVRwI/hqdefault.jpg)](https://youtu.be/um3pk-bVRwI)
+
+[Watch the 2-minute walkthrough on YouTube →](https://youtu.be/um3pk-bVRwI)
 
 ---
 
