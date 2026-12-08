@@ -1,13 +1,20 @@
 "use client";
 
-import { Scale } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, Scale, Smartphone } from "lucide-react";
 import { SettlementCards } from "@/components/summary/SettlementCards";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import type {
   MemberRecord,
   TripRecord,
   TripSummary,
 } from "@/lib/client/types";
+import {
+  getTripUpiMap,
+  isValidUpiId,
+  setMemberUpiId,
+} from "@/lib/client/upi";
 import { formatMinorToDisplay } from "@/lib/finance/engine";
 
 interface BalancesTabProps {
@@ -32,6 +39,47 @@ export function BalancesTab({
 }: BalancesTabProps) {
   const currency = trip.baseCurrency;
   const memberById = new Map(members.map((m) => [m.id, m]));
+
+  const [upiMap, setUpiMap] = useState<Record<string, string>>({});
+  const [myUpiInput, setMyUpiInput] = useState("");
+  const [myUpiError, setMyUpiError] = useState("");
+  const [myUpiSaved, setMyUpiSaved] = useState(false);
+
+  useEffect(() => {
+    const loaded = getTripUpiMap(trip.id);
+    setUpiMap(loaded);
+    setMyUpiInput(loaded[currentMember.id] ?? "");
+    setMyUpiError("");
+    setMyUpiSaved(false);
+  }, [trip.id, currentMember.id]);
+
+  function handleSaveMemberUpi(memberId: string, rawUpi: string) {
+    const next = setMemberUpiId(trip.id, memberId, rawUpi);
+    setUpiMap(next);
+    if (memberId === currentMember.id) {
+      setMyUpiInput(next[memberId] ?? "");
+    }
+    return next;
+  }
+
+  function handleSubmitMyUpi(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = myUpiInput.trim();
+    if (trimmed && !isValidUpiId(trimmed)) {
+      setMyUpiError("Enter a valid UPI ID (e.g. aarav@okaxis).");
+      setMyUpiSaved(false);
+      return;
+    }
+    setMyUpiError("");
+    const next = handleSaveMemberUpi(currentMember.id, trimmed);
+    setMyUpiSaved(Boolean(next[currentMember.id]));
+    onToast(
+      "success",
+      next[currentMember.id]
+        ? `Saved ${currentMember.name}'s UPI ID.`
+        : `Cleared ${currentMember.name}'s UPI ID.`
+    );
+  }
 
   if (expenseCount === 0) {
     return (
@@ -69,6 +117,64 @@ export function BalancesTab({
           </p>
         </div>
       </div>
+
+      {currency === "INR" ? (
+        <form
+          onSubmit={handleSubmitMyUpi}
+          className="no-print min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <Smartphone className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">
+                  My UPI Payment Details
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Saved on this device for {currentMember.name}&apos;s INR transfers.
+                </p>
+              </div>
+            </div>
+            {myUpiSaved || upiMap[currentMember.id] ? (
+              <Badge tone="emerald">
+                <Check className="h-3 w-3" />
+                Saved
+              </Badge>
+            ) : null}
+          </div>
+
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              aria-label="My UPI ID"
+              placeholder="e.g. aarav@okaxis"
+              value={myUpiInput}
+              onChange={(e) => {
+                setMyUpiInput(e.target.value);
+                if (myUpiError) setMyUpiError("");
+                if (myUpiSaved) setMyUpiSaved(false);
+              }}
+              className="min-h-[44px] w-full min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              className="w-full shrink-0 sm:w-auto"
+            >
+              Save UPI ID
+            </Button>
+          </div>
+
+          {myUpiError ? (
+            <p className="mt-2 text-xs font-medium text-rose-600">
+              {myUpiError}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
 
       <div className="space-y-2.5">
         {summary.balances.map((balance) => {
@@ -131,6 +237,8 @@ export function BalancesTab({
         totalCostMinor={summary.totalCostMinor}
         settlements={summary.settlements}
         members={members}
+        upiMap={upiMap}
+        onSaveUpi={handleSaveMemberUpi}
         onToast={onToast}
       />
     </section>

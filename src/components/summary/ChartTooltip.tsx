@@ -38,7 +38,7 @@ export function ChartTooltip({
         : "";
 
   return (
-    <div className="max-w-[180px] rounded-xl border border-slate-200 bg-white/95 px-2.5 py-2 text-xs text-slate-800 shadow-md whitespace-normal break-words">
+    <div className="w-full rounded-xl border border-slate-200 bg-white/95 px-2.5 py-2 text-xs leading-snug text-slate-800 shadow-md whitespace-normal break-words sm:max-w-[180px]">
       {heading ? (
         <p className="mb-1 font-semibold text-slate-900">{heading}</p>
       ) : null}
@@ -55,16 +55,16 @@ export function ChartTooltip({
           return (
             <div
               key={`${rawName}-${idx}`}
-              className="flex items-center justify-between gap-2"
+              className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"
             >
               <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-600">
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: dotColor }}
                 />
-                <span className="truncate">{displayName}</span>
+                <span>{displayName}</span>
               </span>
-              <span className="shrink-0 font-mono font-bold whitespace-nowrap text-slate-900 tabular-nums">
+              <span className="font-mono font-bold text-slate-900 tabular-nums">
                 {displayVal}
               </span>
             </div>

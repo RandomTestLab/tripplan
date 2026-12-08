@@ -33,6 +33,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 639px) {
+  .recharts-tooltip-wrapper {
+    transform: none !important;
+    left: 8px !important;
+    right: 8px !important;
+    top: 4px !important;
+    width: auto !important;
+    max-width: calc(100% - 16px) !important;
+    pointer-events: none !important;
+  }
+}
+
 @keyframes fadeInUp {
   from {
     opacity: 0;

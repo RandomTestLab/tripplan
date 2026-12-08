@@ -29,31 +29,36 @@ export function formatMinorPlain(
   return `${sign}${intPart}.${fracPart}`;
 }
 
+const UPI_VPA_PATTERN = /^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/;
+
+export function isValidUpiVpa(upiId: string): boolean {
+  return UPI_VPA_PATTERN.test(upiId.trim());
+}
+
 export function buildUpiDeepLink(params: {
+  upiId: string;
   payeeName: string;
   amountMinor: number;
   tripName: string;
-}): string {
-  const amount = formatMinorPlain(params.amountMinor, "INR");
-  const query = new URLSearchParams({
-    pn: params.payeeName,
-    am: amount,
-    cu: "INR",
-    tn: `WayLedger: ${params.tripName}`.slice(0, 50),
-  });
-  return `upi://pay?${query.toString()}`;
+}): string | null {
+  const cleanUpi = params.upiId.trim();
+  if (!isValidUpiVpa(cleanUpi)) return null;
+  const amountMajor = formatMinorPlain(params.amountMinor, "INR");
+  return `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(params.payeeName)}&am=${amountMajor}&cu=INR&tn=${encodeURIComponent(params.tripName)}`;
 }
 
 /**
- * Formats a WhatsApp-ready settlement summary with optional INR UPI deep links.
+ * Formats a WhatsApp-ready settlement summary with optional INR UPI deep links
+ * when a recipient's valid UPI ID is configured.
  */
 export function formatWhatsAppSettlement(params: {
   trip: TripRecord;
   totalCostMinor: number;
   settlements: SettlementTransfer[];
   members: MemberRecord[];
+  upiIds?: Record<string, string>;
 }): string {
-  const { trip, totalCostMinor, settlements, members } = params;
+  const { trip, totalCostMinor, settlements, members, upiIds } = params;
   const memberName = new Map(members.map((m) => [m.id, m.name]));
   const totalStr = formatMinorToDisplay(totalCostMinor, trip.baseCurrency);
 
@@ -74,14 +79,17 @@ export function formatWhatsAppSettlement(params: {
     const to = memberName.get(tx.toMemberId) ?? tx.toMemberId;
     const amt = formatMinorToDisplay(tx.amountMinor, trip.baseCurrency);
     lines.push(`${idx + 1}. *${from}* → *${to}*: ${amt}`);
-    if (trip.baseCurrency === "INR") {
-      lines.push(
-        `   UPI: ${buildUpiDeepLink({
-          payeeName: to,
-          amountMinor: tx.amountMinor,
-          tripName: trip.name,
-        })}`
-      );
+    const recipientUpi = upiIds?.[tx.toMemberId] ?? "";
+    if (trip.baseCurrency === "INR" && recipientUpi) {
+      const upiLink = buildUpiDeepLink({
+        upiId: recipientUpi,
+        payeeName: to,
+        amountMinor: tx.amountMinor,
+        tripName: trip.name,
+      });
+      if (upiLink) {
+        lines.push(`   UPI: ${upiLink}`);
+      }
     }
   });
 
