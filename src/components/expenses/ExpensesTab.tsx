@@ -74,6 +74,15 @@ export function ExpensesTab({
   const myBalance = summary.balances.find(
     (b) => b.memberId === currentMember.id
   );
+  const netMinor = myBalance?.netMinor ?? 0;
+  const paidMinor = myBalance?.paidMinor ?? 0;
+  const netPrefix = netMinor > 0 ? "+" : "";
+  const netToneClass =
+    netMinor > 0
+      ? "text-emerald-600"
+      : netMinor < 0
+        ? "text-rose-600"
+        : "text-slate-800";
   const currency = trip.baseCurrency;
 
   const filteredExpenses = useMemo(() => {
@@ -188,61 +197,86 @@ export function ExpensesTab({
   }
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 pb-36 md:pb-0">
       {/* Persistent Top Balance Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div>
-          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-            Your Net Balance
-          </p>
-          <p
-            className={`mt-0.5 font-mono text-xl font-bold tabular-nums ${
-              (myBalance?.netMinor ?? 0) > 0
-                ? "text-emerald-600"
-                : (myBalance?.netMinor ?? 0) < 0
-                  ? "text-rose-600"
-                  : "text-slate-800"
-            }`}
-          >
-            {(myBalance?.netMinor ?? 0) > 0 ? "+" : ""}
-            {formatMinorToDisplay(myBalance?.netMinor ?? 0, currency)}
-          </p>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        {/* Mobile stacked card (<768px) */}
+        <div className="md:hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              Your Net Balance
+            </span>
+            <span
+              className={`shrink-0 whitespace-nowrap font-mono text-xl font-bold tabular-nums ${netToneClass}`}
+            >
+              {netPrefix}
+              {formatMinorToDisplay(netMinor, currency)}
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-slate-50 px-3 py-2">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                You Paid
+              </p>
+              <p className="mt-0.5 whitespace-nowrap font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {formatMinorToDisplay(paidMinor, currency)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 px-3 py-2">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                Total Trip Spend
+              </p>
+              <p className="mt-0.5 whitespace-nowrap font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {formatMinorToDisplay(summary.totalCostMinor, currency)}
+              </p>
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="text-right">
+        {/* Desktop balance strip (>=768px) */}
+        <div className="hidden md:flex md:items-center md:justify-between md:gap-4">
+          <div>
             <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Total Trip Spend
+              Your Net Balance
             </p>
-            <p className="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
-              {formatMinorToDisplay(summary.totalCostMinor, currency)}
+            <p
+              className={`mt-0.5 whitespace-nowrap font-mono text-xl font-bold tabular-nums ${netToneClass}`}
+            >
+              {netPrefix}
+              {formatMinorToDisplay(netMinor, currency)}
             </p>
           </div>
-          {expenses.length > 0 ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                downloadExpensesCsv({ trip, expenses, members });
-                onToast("success", "Exported expenses CSV.");
-              }}
-              className="hidden sm:inline-flex"
-            >
-              <Download className="h-4 w-4" />
-              CSV
-            </Button>
-          ) : null}
-          {canCreate ? (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={openCreateSheet}
-              className="hidden sm:inline-flex"
-            >
-              <Plus className="h-4 w-4" />
-              Add Expense
-            </Button>
-          ) : null}
+
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                Total Trip Spend
+              </p>
+              <p className="mt-0.5 whitespace-nowrap font-mono text-lg font-bold text-slate-900 tabular-nums">
+                {formatMinorToDisplay(summary.totalCostMinor, currency)}
+              </p>
+            </div>
+            {expenses.length > 0 ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  downloadExpensesCsv({ trip, expenses, members });
+                  onToast("success", "Exported expenses CSV.");
+                }}
+              >
+                <Download className="h-4 w-4" />
+                CSV
+              </Button>
+            ) : null}
+            {canCreate ? (
+              <Button variant="primary" size="sm" onClick={openCreateSheet}>
+                <Plus className="h-4 w-4" />
+                Add Expense
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -303,7 +337,7 @@ export function ExpensesTab({
               </Button>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {filteredExpenses.map((expense) => {
                 const canMutate =
                   canCreate &&

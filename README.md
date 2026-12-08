@@ -32,9 +32,9 @@ Captured directly from the live deployment (`https://tripplan-brown.vercel.app`)
 ![Final Trip Settlement Report showing total cost, minimized transfers, Recharts donut, day-wise bar, and paid vs consumed charts](docs/screenshots/04-settlement-report.png)
 *Closed trip snapshot displaying `₹23,100.00` total spend, 3 minimized transfers, Category Donut breakdown, Day-wise spending trend, and Paid vs. Consumed comparison chart + table.*
 
-### 5. Mobile-First Layout (390×844)
+### 5. Mobile-First Layout (360×785)
 ![Mobile view of GOA2026 trip workspace with bottom navigation and zero horizontal overflow](docs/screenshots/05-mobile-view.png)
-*`390×844` mobile layout with sticky evaluator switcher, net balance card, filter chips, `>=44px` tap targets, and persistent bottom navigation.*
+*`360×785` mobile layout with single-row evaluator switcher, stacked balance summary, scrollable filter pills, `>=44px` tap targets, and persistent bottom navigation.*
 
 ---
 

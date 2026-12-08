@@ -83,107 +83,127 @@ export function ExpenseCard({
   const hasOverride = expense.splits.some((s) => s.isOverride);
   const payerName = memberNameById.get(expense.paidByMemberId) ?? "Member";
   const timeText = formatStopDateTime(expense.expenseAt, timezone);
+  const hasManySplits = expense.splits.length > 3;
+  const showSplits = !hasManySplits || expanded;
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${cat.colorClass}`}
-          >
-            <Icon className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="truncate text-sm font-bold text-slate-900">
-                {expense.title}
-              </h3>
-              {expense.isUpfront ? (
-                <Badge tone="indigo">Upfront</Badge>
-              ) : null}
-              {hasOverride ? <Badge tone="amber">Override</Badge> : null}
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Paid by <strong className="text-slate-700">{payerName}</strong> •{" "}
-              {timeText} • {expense.splitType === "EQUAL" ? "Equal" : "Exact"} (
-              {expense.splits.length})
-            </p>
-          </div>
+      {/* Row 1: Category Icon + Title left, Amount right */}
+      <div className="flex items-start gap-3">
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${cat.colorClass}`}
+        >
+          <Icon className="h-4 w-4" />
         </div>
-
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className="font-mono text-base font-bold text-slate-900 tabular-nums">
-            {formatMinorToDisplay(expense.amountMinor, currency)}
-          </span>
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex min-h-[32px] items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
-          >
-            {expanded ? (
-              <>
-                Hide splits <ChevronUp className="h-3.5 w-3.5" />
-              </>
-            ) : (
-              <>
-                View splits <ChevronDown className="h-3.5 w-3.5" />
-              </>
-            )}
-          </button>
-        </div>
+        <h3 className="min-w-0 flex-1 text-sm leading-snug font-medium break-words text-slate-900">
+          {expense.title}
+        </h3>
+        <span className="shrink-0 text-right font-mono text-base font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+          {formatMinorToDisplay(expense.amountMinor, currency)}
+        </span>
       </div>
 
-      {expanded ? (
-        <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-          {expense.notes ? (
-            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              {expense.notes}
-            </p>
-          ) : null}
+      {/* Row 2: Metadata line */}
+      <p className="mt-1.5 text-xs text-slate-500">
+        Paid by <strong className="font-semibold text-slate-700">{payerName}</strong> •{" "}
+        {timeText}
+      </p>
 
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {expense.splits.map((split) => (
-              <div
-                key={split.memberId}
-                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 text-xs"
-              >
-                <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                  {memberNameById.get(split.memberId) ?? split.memberId}
+      {/* Row 3: Dedicated Badges row */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Badge tone="neutral">{cat.label}</Badge>
+        <Badge tone="neutral">
+          {expense.splitType === "EQUAL" ? "Equal" : "Exact"} ({expense.splits.length})
+        </Badge>
+        {expense.isUpfront ? <Badge tone="indigo">Upfront</Badge> : null}
+        {hasOverride ? <Badge tone="amber">Override</Badge> : null}
+      </div>
+
+      {/* Row 4: Split Breakdown & Actions */}
+      <div className="mt-3 border-t border-slate-100 pt-2.5">
+        {showSplits ? (
+          <div className="space-y-2">
+            {expense.notes ? (
+              <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs break-words text-slate-600">
+                {expense.notes}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap gap-1.5">
+              {expense.splits.map((split) => (
+                <div
+                  key={split.memberId}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1 text-xs"
+                >
+                  <span className="font-medium text-slate-700">
+                    {memberNameById.get(split.memberId) ?? split.memberId}
+                  </span>
                   {split.isOverride ? (
                     <Badge tone="amber">Override</Badge>
                   ) : null}
-                </span>
-                <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  {formatMinorToDisplay(split.shareMinor, currency)}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {canMutate ? (
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onEdit}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onDelete}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-rose-600 hover:border-rose-300 hover:bg-rose-50 disabled:opacity-40"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
+                  <span className="font-mono font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                    {formatMinorToDisplay(split.shareMinor, currency)}
+                  </span>
+                </div>
+              ))}
             </div>
-          ) : null}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+
+        {hasManySplits || canMutate ? (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 ${
+              showSplits ? "mt-2.5" : ""
+            }`}
+          >
+            {hasManySplits ? (
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+              >
+                {expanded ? (
+                  <>
+                    Hide splits <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    View splits ({expense.splits.length}){" "}
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            ) : (
+              <span />
+            )}
+
+            {canMutate ? (
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onEdit}
+                  aria-label={`Edit ${expense.title}`}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onDelete}
+                  aria-label={`Delete ${expense.title}`}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-rose-600 hover:border-rose-300 hover:bg-rose-50 disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </article>
   );
 }

@@ -65,12 +65,13 @@ export function DemoSwitcherBar({
 
   return (
     <div className="no-print border-b border-indigo-200 bg-indigo-50/85">
-      <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-2 px-4 py-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800">
+      <div className="mx-auto flex max-w-[1120px] flex-nowrap items-center gap-2 overflow-x-auto px-4 py-2 sm:flex-wrap sm:overflow-visible">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold text-indigo-800">
           <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-          Evaluator Mode — View as:
+          <span className="sm:hidden">View as:</span>
+          <span className="hidden sm:inline">Evaluator Mode — View as:</span>
         </span>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-nowrap items-center gap-1.5 sm:flex-wrap">
           {members.map((member) => {
             const active = member.id === currentMember.id;
             const busy = switchingId === member.id;
@@ -80,7 +81,7 @@ export function DemoSwitcherBar({
                 type="button"
                 disabled={Boolean(switchingId)}
                 onClick={() => void handleSwitch(member)}
-                className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                   active
                     ? "border-indigo-600 bg-indigo-600 text-white shadow-2xs"
                     : "border-indigo-200 bg-white text-indigo-900 hover:bg-indigo-100/70"

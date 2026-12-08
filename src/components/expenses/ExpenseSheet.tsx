@@ -499,20 +499,22 @@ export function ExpenseSheet({
             <button
               type="button"
               onClick={() => setShowDateRow((prev) => !prev)}
-              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+              className="inline-flex min-h-[44px] items-center gap-1 text-left text-xs font-semibold text-indigo-700 hover:text-indigo-900 sm:min-h-[36px]"
             >
               {showDateRow ? (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" />
               )}
-              Date &amp; Time:{" "}
-              <span className="font-mono">
-                {dateStr} {timeStr}
+              <span>
+                Date &amp; Time:{" "}
+                <span className="font-mono whitespace-nowrap">
+                  {dateStr} {timeStr}
+                </span>
               </span>
             </button>
 
-            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-semibold whitespace-nowrap text-slate-700 sm:min-h-[36px]">
               <input
                 type="checkbox"
                 checked={isUpfront}
@@ -585,7 +587,7 @@ export function ExpenseSheet({
                   key={type}
                   type="button"
                   onClick={() => setSplitType(type)}
-                  className={`min-h-[36px] rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-[36px] ${
                     splitType === type
                       ? "bg-white text-indigo-700 shadow-2xs"
                       : "text-slate-600 hover:text-slate-900"
@@ -606,22 +608,22 @@ export function ExpenseSheet({
                 return (
                   <label
                     key={m.id}
-                    className={`flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2 transition-colors ${
+                    className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2 transition-colors ${
                       checked
                         ? "border-indigo-200 bg-indigo-50/40"
                         : "border-slate-200 bg-white"
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 text-sm font-medium text-slate-800">
+                    <span className="flex min-w-0 flex-1 items-center gap-2.5 text-sm font-medium text-slate-800">
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleEligibleMember(m.id)}
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                       />
-                      {m.name}
+                      <span className="truncate">{m.name}</span>
                     </span>
-                    <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
+                    <span className="shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-slate-700 tabular-nums">
                       {checked && previewMinor !== undefined
                         ? formatMinorToDisplay(previewMinor, currency)
                         : "—"}
@@ -633,12 +635,12 @@ export function ExpenseSheet({
               return (
                 <div
                   key={m.id}
-                  className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5"
+                  className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5"
                 >
-                  <span className="text-sm font-medium text-slate-800">
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">
                     {m.name}
                   </span>
-                  <div className="relative w-32">
+                  <div className="relative w-28 shrink-0 sm:w-32">
                     <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-slate-400">
                       {currencySymbol}
                     </span>
@@ -672,11 +674,11 @@ export function ExpenseSheet({
                     key={m.id}
                     className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 px-3.5 py-1.5"
                   >
-                    <span className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
-                      {m.name}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm font-medium text-slate-800">
+                      <span className="truncate">{m.name}</span>
                       <Badge tone="amber">Override</Badge>
                     </span>
-                    <div className="relative w-32">
+                    <div className="relative w-28 shrink-0 sm:w-32">
                       <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-slate-400">
                         {currencySymbol}
                       </span>
@@ -725,17 +727,19 @@ export function ExpenseSheet({
               <button
                 type="button"
                 onClick={() => setOutsideExpanded((prev) => !prev)}
-                className="flex min-h-[44px] w-full items-center justify-between px-3.5 py-2 text-left text-xs font-semibold text-slate-600 hover:text-slate-900"
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-slate-600 hover:text-slate-900"
               >
-                <span className="flex items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-1.5">
                   {outsideExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className="h-4 w-4 shrink-0" />
                   ) : (
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4 shrink-0" />
                   )}
-                  Outside trip dates at this time ({ineligibleMembers.length})
+                  <span>
+                    Outside trip dates at this time ({ineligibleMembers.length})
+                  </span>
                 </span>
-                <span className="text-[11px] font-normal text-slate-500">
+                <span className="shrink-0 whitespace-nowrap text-[11px] font-normal text-slate-500">
                   {isAdmin ? "Admin override" : "Excluded"}
                 </span>
               </button>
@@ -756,8 +760,8 @@ export function ExpenseSheet({
                         key={m.id}
                         className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-slate-800">
                               {m.name}
                             </span>
@@ -769,7 +773,7 @@ export function ExpenseSheet({
                           {isOverridden &&
                           splitType === "EQUAL" &&
                           previewMinor !== undefined ? (
-                            <p className="mt-0.5 font-mono text-[11px] font-semibold text-amber-700 tabular-nums">
+                            <p className="mt-0.5 font-mono text-[11px] font-semibold whitespace-nowrap text-amber-700 tabular-nums">
                               Share: {formatMinorToDisplay(previewMinor, currency)}
                             </p>
                           ) : null}
@@ -779,7 +783,7 @@ export function ExpenseSheet({
                           <button
                             type="button"
                             onClick={() => toggleOverrideMember(m.id)}
-                            className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors sm:min-h-[36px] ${
                               isOverridden
                                 ? "border-amber-300 bg-amber-50 text-amber-800"
                                 : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
