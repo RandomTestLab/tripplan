@@ -1,9 +1,8 @@
-import { buildUpiDeepLink, isValidUpiVpa } from "@/lib/export";
-
 const STORAGE_PREFIX = "wl_upi_";
+const UPI_VPA_PATTERN = /^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/;
 
 export function isValidUpiId(value: string): boolean {
-  return isValidUpiVpa(value);
+  return UPI_VPA_PATTERN.test(value.trim());
 }
 
 function getStorageKey(tripId: string): string {
@@ -35,7 +34,8 @@ export function getTripUpiMap(tripId: string): Record<string, string> {
 }
 
 /**
- * Saves (or clears when empty) a member's UPI ID for a trip in localStorage.
+ * Saves (or clears when empty) a member's UPI ID for a trip in localStorage
+ * for one-tap clipboard reference sharing.
  */
 export function setMemberUpiId(
   tripId: string,
@@ -62,16 +62,4 @@ export function setMemberUpiId(
     }
   }
   return current;
-}
-
-/**
- * Builds an INR `upi://pay` deep link only when `upiId` is a valid non-empty VPA.
- */
-export function buildValidatedUpiLink(params: {
-  upiId: string;
-  payeeName: string;
-  amountMinor: number;
-  tripName: string;
-}): string | null {
-  return buildUpiDeepLink(params);
 }

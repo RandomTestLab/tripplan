@@ -13,7 +13,7 @@ import {
 
 /**
  * Converts integer minor units to a plain decimal string (no currency symbol or commas)
- * for UPI query params and CSV cells using exact integer arithmetic.
+ * for CSV cells using exact integer arithmetic.
  */
 export function formatMinorPlain(
   minor: number,
@@ -29,27 +29,26 @@ export function formatMinorPlain(
   return `${sign}${intPart}.${fracPart}`;
 }
 
-const UPI_VPA_PATTERN = /^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/;
-
-export function isValidUpiVpa(upiId: string): boolean {
-  return UPI_VPA_PATTERN.test(upiId.trim());
-}
-
-export function buildUpiDeepLink(params: {
-  upiId: string;
-  payeeName: string;
+/**
+ * Formats a single settlement transfer for one-tap clipboard sharing,
+ * appending an optional saved UPI ID reference when provided.
+ */
+export function formatSingleSettlementCopy(params: {
+  fromName: string;
+  toName: string;
   amountMinor: number;
+  currency: CurrencyCode;
   tripName: string;
-}): string | null {
-  const cleanUpi = params.upiId.trim();
-  if (!isValidUpiVpa(cleanUpi)) return null;
-  const amountMajor = formatMinorPlain(params.amountMinor, "INR");
-  return `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(params.payeeName)}&am=${amountMajor}&cu=INR&tn=${encodeURIComponent(params.tripName)}`;
+  upiId?: string;
+}): string {
+  const amt = formatMinorToDisplay(params.amountMinor, params.currency);
+  const base = `${params.fromName} pays ${params.toName} ${amt} for ${params.tripName}`;
+  const cleanUpi = params.upiId?.trim();
+  return cleanUpi ? `${base} (UPI: ${cleanUpi})` : base;
 }
 
 /**
- * Formats a WhatsApp-ready settlement summary with optional INR UPI deep links
- * when a recipient's valid UPI ID is configured.
+ * Formats a WhatsApp-ready settlement summary with optional copyable UPI ID references.
  */
 export function formatWhatsAppSettlement(params: {
   trip: TripRecord;
@@ -78,19 +77,10 @@ export function formatWhatsAppSettlement(params: {
     const from = memberName.get(tx.fromMemberId) ?? tx.fromMemberId;
     const to = memberName.get(tx.toMemberId) ?? tx.toMemberId;
     const amt = formatMinorToDisplay(tx.amountMinor, trip.baseCurrency);
-    lines.push(`${idx + 1}. *${from}* → *${to}*: ${amt}`);
-    const recipientUpi = upiIds?.[tx.toMemberId] ?? "";
-    if (trip.baseCurrency === "INR" && recipientUpi) {
-      const upiLink = buildUpiDeepLink({
-        upiId: recipientUpi,
-        payeeName: to,
-        amountMinor: tx.amountMinor,
-        tripName: trip.name,
-      });
-      if (upiLink) {
-        lines.push(`   UPI: ${upiLink}`);
-      }
-    }
+    const recipientUpi =
+      trip.baseCurrency === "INR" ? upiIds?.[tx.toMemberId]?.trim() : "";
+    const upiSuffix = recipientUpi ? ` (UPI: ${recipientUpi})` : "";
+    lines.push(`${idx + 1}. *${from}* → *${to}*: ${amt}${upiSuffix}`);
   });
 
   return lines.join("\n");

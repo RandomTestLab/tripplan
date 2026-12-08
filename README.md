@@ -26,7 +26,7 @@ Captured directly from the live deployment (`https://tripplan-brown.vercel.app`)
 
 ### 3. Live Member Balances & Minimized Settlement Plan (Desktop)
 ![Balances tab showing Aarav, Diya, Bhavna, and Chirag net balances and 3-transfer settlement plan](docs/screenshots/03-balances-desktop.png)
-*Real-time integer-paise balance ledger (`Aarav +₹8,349.99`, `Diya -₹1,666.66`, `Bhavna -₹2,750.00`, `Chirag -₹3,933.33`) paired with a 3-transfer debt minimization plan and `UPI` deep links.*
+*Real-time integer-paise balance ledger (`Aarav +₹8,349.99`, `Diya -₹1,666.66`, `Bhavna -₹2,750.00`, `Chirag -₹3,933.33`) paired with a 3-transfer debt minimization plan and one-tap settlement copy.*
 
 ### 4. Final Trip Settlement Report & Analytics (Closed Trip)
 ![Final Trip Settlement Report showing total cost, minimized transfers, Recharts donut, day-wise bar, and paid vs consumed charts](docs/screenshots/04-settlement-report.png)
@@ -61,7 +61,7 @@ Captured directly from the live deployment (`https://tripplan-brown.vercel.app`)
 
 ## Extra Features Implemented
 
-- **1-Click WhatsApp Settlement Summary & INR UPI Links:** Copies a formatted WhatsApp-ready settlement message (with `upi://pay` deep links when currency is `INR`) and renders direct `UPI` buttons on settlement transfer cards.
+- **One-Tap Settlement Copy & Optional UPI ID Sharing:** Copies formatted WhatsApp-ready settlement summaries as well as individual transfer strings (`From pays To ₹X.XX for Trip`) and optional copyable recipient UPI ID references right from each settlement card.
 - **RFC-4180 Expense CSV Export:** Downloads a UTF-8 BOM CSV spreadsheet of all trip expenses, categories, upfront/override flags, and per-person share breakdowns.
 - **Printable PDF Settlement Report:** `@media print` stylesheet hides navigation chrome and formats the Summary tab into a clean, page-break-safe PDF report via **"Print / Save PDF Report"**.
 - **Instant Expense Search & Filter Chips:** Client-side search by title/payer/notes plus Category, Member, `Overrides only`, and `Upfront only` filter chips on the Expenses tab.
@@ -122,7 +122,7 @@ src/
     ├── validation/          # Shared Zod request schemas
     ├── auth.ts              # SHA-256 token hashing, HttpOnly wl_sessions cookie, RBAC guards
     ├── demo-seed.ts         # Idempotent GOA2026 seed transaction
-    └── export.ts            # WhatsApp/UPI settlement formatter & CSV exporter
+    └── export.ts            # Settlement copy formatter & CSV exporter
 scripts/
 └── seed.ts                  # CLI entrypoint for npm run db:seed
 tests/

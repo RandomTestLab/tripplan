@@ -133,7 +133,8 @@ export function BalancesTab({
                   My UPI Payment Details
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Saved on this device for {currentMember.name}&apos;s INR transfers.
+                  Saved on this device as a copyable reference for{" "}
+                  {currentMember.name}.
                 </p>
               </div>
             </div>
