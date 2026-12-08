@@ -2,12 +2,11 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 import { withDbRetry } from "@/db";
 import { expenses, tripMembers, trips } from "@/db/schema";
 import {
-  requireAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-  sanitizeMember,
-} from "@/lib/auth";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+  assertExpectedVersion,
+  withLockedTripMutation,
+} from "@/lib/api/helpers";
+import { resolveTripAuth, sanitizeMember } from "@/lib/auth";
+import { ApiError, handleRouteError, jsonOk } from "@/lib/http";
 import { loadOrderedRoute } from "@/lib/route/topology";
 import { loadTripExpensesWithSplits } from "@/lib/trip-summary";
 import { updateTripSchema } from "@/lib/validation/trip";
@@ -61,34 +60,17 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireAdmin(currentMember);
-
-    const body = await parseJsonBody(req, updateTripSchema);
-    const now = new Date();
-
-    const updatedTrip = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-
-        requireTripOpen(lockedTrip);
-
-        if (lockedTrip.version !== body.expectedVersion) {
-          throw new ApiError(
-            409,
-            "VERSION_CONFLICT",
-            "Trip was updated by another member.",
-            { currentRecord: lockedTrip }
-          );
-        }
+    const updatedTrip = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ADMIN", schema: updateTripSchema },
+      async ({ tx, lockedTrip, body, now }) => {
+        assertExpectedVersion(
+          lockedTrip.version,
+          body.expectedVersion,
+          "Trip was updated by another member.",
+          lockedTrip
+        );
 
         const nextStartDate = body.startDate ?? lockedTrip.startDate;
         const nextEndDate = body.endDate ?? lockedTrip.endDate;
@@ -152,7 +134,7 @@ export async function PATCH(
         }
 
         return updated;
-      })
+      }
     );
 
     return jsonOk({ trip: updatedTrip }, 200);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, Scale, Smartphone } from "lucide-react";
 import { SettlementCards } from "@/components/summary/SettlementCards";
 import { Badge } from "@/components/ui/Badge";
@@ -38,7 +38,10 @@ export function BalancesTab({
   onToast,
 }: BalancesTabProps) {
   const currency = trip.baseCurrency;
-  const memberById = new Map(members.map((m) => [m.id, m]));
+  const memberById = useMemo(
+    () => new Map(members.map((m) => [m.id, m])),
+    [members]
+  );
 
   const [upiMap, setUpiMap] = useState<Record<string, string>>({});
   const [myUpiInput, setMyUpiInput] = useState("");
@@ -53,33 +56,39 @@ export function BalancesTab({
     setMyUpiSaved(false);
   }, [trip.id, currentMember.id]);
 
-  function handleSaveMemberUpi(memberId: string, rawUpi: string) {
-    const next = setMemberUpiId(trip.id, memberId, rawUpi);
-    setUpiMap(next);
-    if (memberId === currentMember.id) {
-      setMyUpiInput(next[memberId] ?? "");
-    }
-    return next;
-  }
+  const handleSaveMemberUpi = useCallback(
+    (memberId: string, rawUpi: string) => {
+      const next = setMemberUpiId(trip.id, memberId, rawUpi);
+      setUpiMap(next);
+      if (memberId === currentMember.id) {
+        setMyUpiInput(next[memberId] ?? "");
+      }
+      return next;
+    },
+    [currentMember.id, trip.id]
+  );
 
-  function handleSubmitMyUpi(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = myUpiInput.trim();
-    if (trimmed && !isValidUpiId(trimmed)) {
-      setMyUpiError("Enter a valid UPI ID (e.g. aarav@okaxis).");
-      setMyUpiSaved(false);
-      return;
-    }
-    setMyUpiError("");
-    const next = handleSaveMemberUpi(currentMember.id, trimmed);
-    setMyUpiSaved(Boolean(next[currentMember.id]));
-    onToast(
-      "success",
-      next[currentMember.id]
-        ? `Saved ${currentMember.name}'s UPI ID.`
-        : `Cleared ${currentMember.name}'s UPI ID.`
-    );
-  }
+  const handleSubmitMyUpi = useCallback(
+    (event: FormEvent) => {
+      event.preventDefault();
+      const trimmed = myUpiInput.trim();
+      if (trimmed && !isValidUpiId(trimmed)) {
+        setMyUpiError("Enter a valid UPI ID (e.g. aarav@okaxis).");
+        setMyUpiSaved(false);
+        return;
+      }
+      setMyUpiError("");
+      const next = handleSaveMemberUpi(currentMember.id, trimmed);
+      setMyUpiSaved(Boolean(next[currentMember.id]));
+      onToast(
+        "success",
+        next[currentMember.id]
+          ? `Saved ${currentMember.name}'s UPI ID.`
+          : `Cleared ${currentMember.name}'s UPI ID.`
+      );
+    },
+    [currentMember.id, currentMember.name, handleSaveMemberUpi, myUpiInput, onToast]
+  );
 
   if (expenseCount === 0) {
     return (

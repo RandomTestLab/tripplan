@@ -1,16 +1,8 @@
 import { z } from "zod";
+import { TRAVEL_MODES, type TravelMode } from "@/lib/constants";
 import { ApiError } from "@/lib/http";
 
-export const TRAVEL_MODES = [
-  "car",
-  "bus",
-  "train",
-  "flight",
-  "bike",
-  "walking",
-] as const;
-
-export type TravelMode = (typeof TRAVEL_MODES)[number];
+export { TRAVEL_MODES, type TravelMode };
 
 const TRAVEL_MODE_SET = new Set<string>(TRAVEL_MODES);
 

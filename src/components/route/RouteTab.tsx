@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Lock, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -80,102 +80,98 @@ export function RouteTab({
     return flagged;
   }, [stops]);
 
-  function openInsertModal(anchor: InsertAnchor) {
+  const legByFromStopId = useMemo(
+    () => new Map(legs.map((leg) => [leg.fromStopId, leg])),
+    [legs]
+  );
+
+  const handleRouteError = useCallback(
+    async (err: unknown, fallbackMessage: string) => {
+      if (err instanceof ClientApiError && err.code === "VERSION_CONFLICT") {
+        onToast(
+          "warning",
+          "Updated by another member — showing latest version"
+        );
+        await onRefresh();
+      } else {
+        onToast("error", err instanceof Error ? err.message : fallbackMessage);
+      }
+    },
+    [onRefresh, onToast]
+  );
+
+  const openInsertModal = useCallback((anchor: InsertAnchor) => {
     setEditingStop(null);
     setInsertAnchor(anchor);
     setModalError(null);
     setModalOpen(true);
-  }
+  }, []);
 
-  function openEditModal(stop: StopRecord) {
+  const openEditModal = useCallback((stop: StopRecord) => {
     setEditingStop(stop);
     setInsertAnchor(null);
     setModalError(null);
     setModalOpen(true);
-  }
+  }, []);
 
-  async function handleLegModeChange(leg: LegRecord, mode: TravelMode) {
-    setBusy(true);
-    try {
-      await updateLeg(trip.id, leg.id, {
-        travelMode: mode,
-        expectedVersion: leg.version,
-      });
-      await onRefresh();
-      onToast("success", `Travel mode updated to ${mode}.`);
-    } catch (err) {
-      if (err instanceof ClientApiError && err.code === "VERSION_CONFLICT") {
-        onToast(
-          "warning",
-          "Updated by another member — showing latest version"
-        );
+  const handleLegModeChange = useCallback(
+    async (leg: LegRecord, mode: TravelMode) => {
+      setBusy(true);
+      try {
+        await updateLeg(trip.id, leg.id, {
+          travelMode: mode,
+          expectedVersion: leg.version,
+        });
         await onRefresh();
-      } else {
-        onToast(
-          "error",
-          err instanceof Error ? err.message : "Failed to update travel mode."
-        );
+        onToast("success", `Travel mode updated to ${mode}.`);
+      } catch (err) {
+        await handleRouteError(err, "Failed to update travel mode.");
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [handleRouteError, onRefresh, onToast, trip.id]
+  );
 
-  async function handleReorder(index: number, direction: -1 | 1) {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= stops.length) return;
+  const handleReorder = useCallback(
+    async (index: number, direction: -1 | 1) => {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= stops.length) return;
 
-    const nextIds = stops.map((s) => s.id);
-    const [moved] = nextIds.splice(index, 1);
-    nextIds.splice(targetIndex, 0, moved);
+      const nextIds = stops.map((s) => s.id);
+      const [moved] = nextIds.splice(index, 1);
+      nextIds.splice(targetIndex, 0, moved);
 
-    setBusy(true);
-    try {
-      await reorderStops(trip.id, nextIds, trip.routeVersion);
-      await onRefresh();
-      onToast("success", "Route order updated.");
-    } catch (err) {
-      if (err instanceof ClientApiError && err.code === "VERSION_CONFLICT") {
-        onToast(
-          "warning",
-          "Updated by another member — showing latest version"
-        );
+      setBusy(true);
+      try {
+        await reorderStops(trip.id, nextIds, trip.routeVersion);
         await onRefresh();
-      } else {
-        onToast(
-          "error",
-          err instanceof Error ? err.message : "Failed to reorder stops."
-        );
+        onToast("success", "Route order updated.");
+      } catch (err) {
+        await handleRouteError(err, "Failed to reorder stops.");
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [handleRouteError, onRefresh, onToast, stops, trip.id, trip.routeVersion]
+  );
 
-  async function handleDeleteStop(stop: StopRecord) {
-    if (stops.length <= 2) return;
-    setBusy(true);
-    try {
-      await deleteStop(trip.id, stop.id, trip.routeVersion);
-      await onRefresh();
-      onToast("success", `Removed "${stop.name}" from route.`);
-    } catch (err) {
-      if (err instanceof ClientApiError && err.code === "VERSION_CONFLICT") {
-        onToast(
-          "warning",
-          "Updated by another member — showing latest version"
-        );
+  const handleDeleteStop = useCallback(
+    async (stop: StopRecord) => {
+      if (stops.length <= 2) return;
+      setBusy(true);
+      try {
+        await deleteStop(trip.id, stop.id, trip.routeVersion);
         await onRefresh();
-      } else {
-        onToast(
-          "error",
-          err instanceof Error ? err.message : "Failed to delete stop."
-        );
+        onToast("success", `Removed "${stop.name}" from route.`);
+      } catch (err) {
+        await handleRouteError(err, "Failed to delete stop.");
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [handleRouteError, onRefresh, onToast, stops.length, trip.id, trip.routeVersion]
+  );
 
   async function handleSaveModal(payload: StopEditorSaveInput) {
     setBusy(true);
@@ -299,11 +295,13 @@ export function RouteTab({
       <div className="space-y-0">
         {stops.map((stop, idx) => {
           const nextStop = stops[idx + 1];
-          const connectingLeg = nextStop
-            ? legs.find(
-                (l) => l.fromStopId === stop.id && l.toStopId === nextStop.id
-              )
+          const candidateLeg = nextStop
+            ? legByFromStopId.get(stop.id)
             : undefined;
+          const connectingLeg =
+            candidateLeg && nextStop && candidateLeg.toStopId === nextStop.id
+              ? candidateLeg
+              : undefined;
 
           return (
             <div key={stop.id}>

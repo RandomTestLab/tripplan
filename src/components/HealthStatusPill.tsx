@@ -14,8 +14,8 @@ export function HealthStatusPill() {
   const [health, setHealth] = useState<HealthState>({ status: "loading" });
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/health", { cache: "no-store" })
+    const controller = new AbortController();
+    fetch("/api/health", { cache: "no-store", signal: controller.signal })
       .then(async (res) => {
         const body = (await res.json()) as {
           ok?: boolean;
@@ -23,7 +23,7 @@ export function HealthStatusPill() {
           ts?: string;
           error?: { message?: string };
         };
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (res.ok && body.ok && body.db === "up") {
           setHealth({ status: "up", ts: body.ts ?? new Date().toISOString() });
         } else {
@@ -33,13 +33,18 @@ export function HealthStatusPill() {
           });
         }
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((err: unknown) => {
+        if (
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
+        }
         setHealth({ status: "down", message: "Health endpoint unreachable" });
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, []);
 

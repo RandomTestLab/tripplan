@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Download, Lock, Plus, Receipt } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Lock, Plus, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ClientApiError,
@@ -16,7 +16,7 @@ import type {
   TripSummary,
 } from "@/lib/client/types";
 import { downloadExpensesCsv } from "@/lib/export";
-import { formatMinorToDisplay } from "@/lib/finance/engine";
+import { BalanceSummaryCard } from "./BalanceSummaryCard";
 import { buildMemberNameMap, ExpenseCard } from "./ExpenseCard";
 import {
   ExpenseFilters,
@@ -71,18 +71,12 @@ export function ExpensesTab({
   const canCreate = !isClosed && !isLeftNonAdmin;
 
   const memberNameById = useMemo(() => buildMemberNameMap(members), [members]);
-  const myBalance = summary.balances.find(
-    (b) => b.memberId === currentMember.id
+  const myBalance = useMemo(
+    () => summary.balances.find((b) => b.memberId === currentMember.id),
+    [currentMember.id, summary.balances]
   );
   const netMinor = myBalance?.netMinor ?? 0;
   const paidMinor = myBalance?.paidMinor ?? 0;
-  const netPrefix = netMinor > 0 ? "+" : "";
-  const netToneClass =
-    netMinor > 0
-      ? "text-emerald-600"
-      : netMinor < 0
-        ? "text-rose-600"
-        : "text-slate-800";
   const currency = trip.baseCurrency;
 
   const filteredExpenses = useMemo(() => {
@@ -120,165 +114,105 @@ export function ExpensesTab({
     });
   }, [expenses, filters, memberNameById]);
 
-  function openCreateSheet() {
+  const openCreateSheet = useCallback(() => {
     setEditingExpense(null);
     setSheetError(null);
     setSheetOpen(true);
-  }
+  }, []);
 
-  function openEditSheet(expense: ExpenseRecord) {
+  const openEditSheet = useCallback((expense: ExpenseRecord) => {
     setEditingExpense(expense);
     setSheetError(null);
     setSheetOpen(true);
-  }
+  }, []);
 
-  async function handleSubmit(payload: ExpenseSheetSubmitPayload) {
-    setBusy(true);
-    setSheetError(null);
-    try {
-      if (editingExpense) {
-        await updateExpense(trip.id, editingExpense.id, {
-          ...payload,
-          expectedVersion: payload.expectedVersion ?? editingExpense.version,
-        });
-        await onRefresh();
-        setSheetOpen(false);
-        onToast("success", `Updated "${payload.title}".`);
-      } else {
-        await createExpense(trip.id, payload);
-        await onRefresh();
-        setSheetOpen(false);
-        onToast("success", `Added "${payload.title}".`);
-      }
-    } catch (err) {
-      if (
-        editingExpense &&
-        err instanceof ClientApiError &&
-        err.code === "VERSION_CONFLICT"
-      ) {
-        onToast(
-          "warning",
-          "Updated by another member — showing latest version"
-        );
-        const currentRecord = err.details?.currentRecord as
-          | ExpenseRecord
-          | undefined;
-        if (currentRecord) {
-          setEditingExpense(currentRecord);
+  const handleExportCsv = useCallback(() => {
+    downloadExpensesCsv({ trip, expenses, members });
+    onToast("success", "Exported expenses CSV.");
+  }, [expenses, members, onToast, trip]);
+
+  const handleSubmit = useCallback(
+    async (payload: ExpenseSheetSubmitPayload) => {
+      setBusy(true);
+      setSheetError(null);
+      try {
+        if (editingExpense) {
+          await updateExpense(trip.id, editingExpense.id, {
+            ...payload,
+            expectedVersion: payload.expectedVersion ?? editingExpense.version,
+          });
+          await onRefresh();
+          setSheetOpen(false);
+          onToast("success", `Updated "${payload.title}".`);
+        } else {
+          await createExpense(trip.id, payload);
+          await onRefresh();
+          setSheetOpen(false);
+          onToast("success", `Added "${payload.title}".`);
         }
-        setSheetError(
-          "Updated by another member — latest expense values loaded above."
-        );
-        await onRefresh();
-      } else {
-        setSheetError(
-          err instanceof Error ? err.message : "Failed to save expense."
-        );
+      } catch (err) {
+        if (
+          editingExpense &&
+          err instanceof ClientApiError &&
+          err.code === "VERSION_CONFLICT"
+        ) {
+          onToast(
+            "warning",
+            "Updated by another member — showing latest version"
+          );
+          const currentRecord = err.details?.currentRecord as
+            | ExpenseRecord
+            | undefined;
+          if (currentRecord) {
+            setEditingExpense(currentRecord);
+          }
+          setSheetError(
+            "Updated by another member — latest expense values loaded above."
+          );
+          await onRefresh();
+        } else {
+          setSheetError(
+            err instanceof Error ? err.message : "Failed to save expense."
+          );
+        }
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [editingExpense, onRefresh, onToast, trip.id]
+  );
 
-  async function handleDelete(expense: ExpenseRecord) {
-    setBusy(true);
-    try {
-      await deleteExpense(trip.id, expense.id);
-      await onRefresh();
-      onToast("success", `Deleted "${expense.title}".`);
-    } catch (err) {
-      onToast(
-        "error",
-        err instanceof Error ? err.message : "Failed to delete expense."
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const handleDelete = useCallback(
+    async (expense: ExpenseRecord) => {
+      setBusy(true);
+      try {
+        await deleteExpense(trip.id, expense.id);
+        await onRefresh();
+        onToast("success", `Deleted "${expense.title}".`);
+      } catch (err) {
+        onToast(
+          "error",
+          err instanceof Error ? err.message : "Failed to delete expense."
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onRefresh, onToast, trip.id]
+  );
 
   return (
     <section className="space-y-4 pb-36 md:pb-0">
-      {/* Persistent Top Balance Strip */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        {/* Mobile stacked card (<768px) */}
-        <div className="md:hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Your Net Balance
-            </span>
-            <span
-              className={`shrink-0 whitespace-nowrap font-mono text-xl font-bold tabular-nums ${netToneClass}`}
-            >
-              {netPrefix}
-              {formatMinorToDisplay(netMinor, currency)}
-            </span>
-          </div>
-
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50 px-3.5 py-2.5 sm:block sm:px-3 sm:py-2">
-              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-                You Paid
-              </p>
-              <p className="shrink-0 font-mono text-sm font-semibold whitespace-nowrap text-slate-900 tabular-nums sm:mt-0.5 sm:text-base">
-                {formatMinorToDisplay(paidMinor, currency)}
-              </p>
-            </div>
-            <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50 px-3.5 py-2.5 sm:block sm:px-3 sm:py-2">
-              <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-                Total Trip Spend
-              </p>
-              <p className="shrink-0 font-mono text-sm font-semibold whitespace-nowrap text-slate-900 tabular-nums sm:mt-0.5 sm:text-base">
-                {formatMinorToDisplay(summary.totalCostMinor, currency)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Desktop balance strip (>=768px) */}
-        <div className="hidden md:flex md:items-center md:justify-between md:gap-4">
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Your Net Balance
-            </p>
-            <p
-              className={`mt-0.5 whitespace-nowrap font-mono text-xl font-bold tabular-nums ${netToneClass}`}
-            >
-              {netPrefix}
-              {formatMinorToDisplay(netMinor, currency)}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                Total Trip Spend
-              </p>
-              <p className="mt-0.5 whitespace-nowrap font-mono text-lg font-bold text-slate-900 tabular-nums">
-                {formatMinorToDisplay(summary.totalCostMinor, currency)}
-              </p>
-            </div>
-            {expenses.length > 0 ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  downloadExpensesCsv({ trip, expenses, members });
-                  onToast("success", "Exported expenses CSV.");
-                }}
-              >
-                <Download className="h-4 w-4" />
-                CSV
-              </Button>
-            ) : null}
-            {canCreate ? (
-              <Button variant="primary" size="sm" onClick={openCreateSheet}>
-                <Plus className="h-4 w-4" />
-                Add Expense
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </div>
+      <BalanceSummaryCard
+        netMinor={netMinor}
+        paidMinor={paidMinor}
+        totalCostMinor={summary.totalCostMinor}
+        currency={currency}
+        hasExpenses={expenses.length > 0}
+        canCreate={canCreate}
+        onExportCsv={handleExportCsv}
+        onCreateExpense={openCreateSheet}
+      />
 
       {!canCreate ? (
         <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
@@ -353,8 +287,8 @@ export function ExpensesTab({
                     memberNameById={memberNameById}
                     canMutate={canMutate}
                     busy={busy}
-                    onEdit={() => openEditSheet(expense)}
-                    onDelete={() => void handleDelete(expense)}
+                    onEdit={openEditSheet}
+                    onDelete={handleDelete}
                   />
                 );
               })}

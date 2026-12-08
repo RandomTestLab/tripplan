@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Copy, KeyRound, Link2 } from "lucide-react";
-import { getStoredMemberToken } from "@/lib/client/api";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { useCopyFeedback } from "@/hooks/useCopyFeedback";
+import { getStoredMemberToken } from "@/lib/client/api";
 
 interface InviteModalProps {
   open: boolean;
@@ -23,9 +23,9 @@ export function InviteModal({
   joinCode,
   memberName,
 }: InviteModalProps) {
-  const [copiedField, setCopiedField] = useState<
-    "code" | "link" | "reconnect" | null
-  >(null);
+  const { copiedKey: copiedField, copyText } = useCopyFeedback<
+    "code" | "link" | "reconnect"
+  >();
 
   const origin =
     typeof window !== "undefined" ? window.location.origin : "";
@@ -34,21 +34,6 @@ export function InviteModal({
   const reconnectUrl = rawToken
     ? `${origin}/t/${tripId}?token=${encodeURIComponent(rawToken)}`
     : null;
-
-  async function copyText(
-    value: string,
-    field: "code" | "link" | "reconnect"
-  ) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(field);
-      window.setTimeout(() => {
-        setCopiedField((prev) => (prev === field ? null : prev));
-      }, 2000);
-    } catch {
-      // Clipboard API unavailable in restricted contexts; value remains selectable.
-    }
-  }
 
   return (
     <Modal
@@ -69,7 +54,7 @@ export function InviteModal({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => void copyText(joinCode, "code")}
+              onClick={() => void copyText("code", joinCode)}
             >
               {copiedField === "code" ? (
                 <>
@@ -98,7 +83,7 @@ export function InviteModal({
             <Button
               variant="primary"
               size="sm"
-              onClick={() => void copyText(joinUrl, "link")}
+              onClick={() => void copyText("link", joinUrl)}
             >
               {copiedField === "link" ? (
                 <>
@@ -129,7 +114,7 @@ export function InviteModal({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void copyText(reconnectUrl, "reconnect")}
+                onClick={() => void copyText("reconnect", reconnectUrl)}
               >
                 {copiedField === "reconnect" ? (
                   <>

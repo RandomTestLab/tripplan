@@ -1,13 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
-import { withDbRetry } from "@/db";
-import { routeLegs, routeStops, trips } from "@/db/schema";
-import {
-  requireActiveOrAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-} from "@/lib/auth";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { routeLegs } from "@/db/schema";
+import { withLockedTripMutation } from "@/lib/api/helpers";
+import { ApiError, handleRouteError, jsonOk } from "@/lib/http";
 import { loadOrderedRoute, syncTripRouteState } from "@/lib/route/topology";
 import { createPrefixedId } from "@/lib/trip-helpers";
 import { reorderStopsSchema } from "@/lib/validation/route";
@@ -23,25 +18,11 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
-
-    const body = await parseJsonBody(req, reorderStopsSchema);
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
-
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN", schema: reorderStopsSchema },
+      async ({ tx, lockedTrip, body, now }) => {
         const { stops: currentStops, legs: currentLegs } =
           await loadOrderedRoute(tx, id);
 
@@ -83,30 +64,25 @@ export async function POST(
           });
         }
 
-        // Clear existing order_rank uniqueness conflicts before assigning fresh sequential ranks.
-        for (const stop of currentStops) {
-          await tx
-            .update(routeStops)
-            .set({ orderRank: `tmp_${stop.id}` })
-            .where(and(eq(routeStops.id, stop.id), eq(routeStops.tripId, id)));
-        }
+        // Batch temporary and final rank updates in two SQL statements to avoid unique collisions and N round-trips.
+        const tmpCases = sql.join(
+          currentStops.map((s) => sql`WHEN ${s.id} THEN ${`tmp_${s.id}`}`),
+          sql` `
+        );
+        await tx.execute(
+          sql`UPDATE route_stops SET order_rank = CASE id ${tmpCases} END WHERE trip_id = ${id}`
+        );
 
         const freshRanks = generateNKeysBetween(null, null, body.stopIds.length);
-        for (let i = 0; i < body.stopIds.length; i++) {
-          await tx
-            .update(routeStops)
-            .set({
-              orderRank: freshRanks[i],
-              version: sql`${routeStops.version} + 1`,
-              updatedAt: now,
-            })
-            .where(
-              and(
-                eq(routeStops.id, body.stopIds[i]),
-                eq(routeStops.tripId, id)
-              )
-            );
-        }
+        const rankCases = sql.join(
+          body.stopIds.map(
+            (stopId, idx) => sql`WHEN ${stopId} THEN ${freshRanks[idx]}`
+          ),
+          sql` `
+        );
+        await tx.execute(
+          sql`UPDATE route_stops SET order_rank = CASE id ${rankCases} END, version = version + 1, updated_at = ${now} WHERE trip_id = ${id}`
+        );
 
         await tx.delete(routeLegs).where(eq(routeLegs.tripId, id));
 
@@ -149,7 +125,7 @@ export async function POST(
           legs: updatedLegs,
           routeVersion: updatedTrip.routeVersion,
         };
-      })
+      }
     );
 
     return jsonOk(result, 200);

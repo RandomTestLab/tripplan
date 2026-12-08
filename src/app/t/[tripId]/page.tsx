@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use } from "react";
 import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { BalancesTab } from "@/components/balances/BalancesTab";
@@ -8,18 +8,15 @@ import { ExpensesTab } from "@/components/expenses/ExpensesTab";
 import { GroupTab } from "@/components/group/GroupTab";
 import { RouteTab } from "@/components/route/RouteTab";
 import { SummaryTab } from "@/components/summary/SummaryTab";
-import { WorkspaceNav, type WorkspaceTab } from "@/components/trip/BottomNav";
+import { WorkspaceNav } from "@/components/trip/BottomNav";
 import { DemoSwitcherBar } from "@/components/trip/DemoSwitcherBar";
 import { InviteModal } from "@/components/trip/InviteModal";
 import { TripHeader } from "@/components/trip/TripHeader";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ToastStack, type ToastMessage } from "@/components/ui/Toast";
-import {
-  ClientApiError,
-  setStoredMemberToken,
-} from "@/lib/client/api";
-import { useTripSync } from "@/lib/client/useTripSync";
+import { ToastStack } from "@/components/ui/Toast";
+import { useTripWorkspace } from "@/hooks/useTripWorkspace";
+import { ClientApiError } from "@/lib/client/api";
 
 export default function TripWorkspacePage({
   params,
@@ -27,65 +24,15 @@ export default function TripWorkspacePage({
   params: Promise<{ tripId: string }>;
 }) {
   const { tripId } = use(params);
-  const [tokenReady, setTokenReady] = useState(false);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("expenses");
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-
-  // Capture personal reconnect token (?token=...) before initial fetch.
-  useEffect(() => {
-    const search = new URLSearchParams(window.location.search);
-    const reconnectToken = search.get("token");
-    if (reconnectToken) {
-      setStoredMemberToken(tripId, reconnectToken);
-      search.delete("token");
-      const nextSearch = search.toString();
-      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`;
-      window.history.replaceState({}, "", nextUrl);
-    }
-    setTokenReady(true);
-  }, [tripId]);
-
-  if (!tokenReady) {
-    return (
-      <div className="mx-auto max-w-[1120px] px-4 py-8">
-        <Skeleton className="h-20 w-full rounded-2xl" />
-        <Skeleton className="mt-4 h-48 w-full rounded-2xl" />
-      </div>
-    );
-  }
-
-  return (
-    <TripWorkspaceInner
-      tripId={tripId}
-      activeTab={activeTab}
-      setActiveTab={setActiveTab}
-      inviteOpen={inviteOpen}
-      setInviteOpen={setInviteOpen}
-      toasts={toasts}
-      setToasts={setToasts}
-    />
-  );
-}
-
-function TripWorkspaceInner({
-  tripId,
-  activeTab,
-  setActiveTab,
-  inviteOpen,
-  setInviteOpen,
-  toasts,
-  setToasts,
-}: {
-  tripId: string;
-  activeTab: WorkspaceTab;
-  setActiveTab: (tab: WorkspaceTab) => void;
-  inviteOpen: boolean;
-  setInviteOpen: (open: boolean) => void;
-  toasts: ToastMessage[];
-  setToasts: React.Dispatch<React.SetStateAction<ToastMessage[]>>;
-}) {
   const {
+    tokenReady,
+    activeTab,
+    setActiveTab,
+    inviteOpen,
+    setInviteOpen,
+    toasts,
+    pushToast,
+    dismissToast,
     snapshot,
     summary,
     loading,
@@ -94,20 +41,9 @@ function TripWorkspaceInner({
     syncWarning,
     lastSyncedAt,
     refreshNow,
-  } = useTripSync(tripId);
+  } = useTripWorkspace(tripId);
 
-  const pushToast = useCallback(
-    (tone: ToastMessage["tone"], text: string) => {
-      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev, { id, tone, text }]);
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 4500);
-    },
-    [setToasts]
-  );
-
-  if (loading && !snapshot) {
+  if (!tokenReady || (loading && !snapshot)) {
     return (
       <div className="min-h-screen bg-slate-50">
         <div className="border-b border-slate-200 bg-white px-4 py-4">
@@ -248,12 +184,7 @@ function TripWorkspaceInner({
         memberName={currentMember.name}
       />
 
-      <ToastStack
-        toasts={toasts}
-        onDismiss={(id) =>
-          setToasts((prev) => prev.filter((item) => item.id !== id))
-        }
-      />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

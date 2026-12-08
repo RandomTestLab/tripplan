@@ -1,15 +1,7 @@
 import { z } from "zod";
-import type { ExpenseCategory, SplitType } from "@/lib/finance/types";
+import { EXPENSE_CATEGORIES, SPLIT_TYPES } from "@/lib/constants";
 
-export const EXPENSE_CATEGORIES: readonly [
-  ExpenseCategory,
-  ...ExpenseCategory[],
-] = ["stay", "food", "transport", "activities", "shopping", "other"];
-
-export const SPLIT_TYPES: readonly [SplitType, ...SplitType[]] = [
-  "EQUAL",
-  "EXACT",
-];
+export { EXPENSE_CATEGORIES, SPLIT_TYPES };
 
 const isoTimestampSchema = z
   .string()

@@ -1,5 +1,6 @@
+import { UPI_VPA_PATTERN } from "@/lib/constants";
+
 const STORAGE_PREFIX = "wl_upi_";
-const UPI_VPA_PATTERN = /^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/;
 
 export function isValidUpiId(value: string): boolean {
   return UPI_VPA_PATTERN.test(value.trim());

@@ -1,3 +1,26 @@
+const MAX_DT_CACHE = 32;
+const PARTS_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
+const DISPLAY_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function getCachedFormatter(
+  cache: Map<string, Intl.DateTimeFormat>,
+  timeZone: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  const cached = cache.get(timeZone);
+  if (cached) return cached;
+
+  if (cache.size >= MAX_DT_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+
+  const created = new Intl.DateTimeFormat(locale, { ...options, timeZone });
+  cache.set(timeZone, created);
+  return created;
+}
+
 /**
  * Formats an ISO timestamp into "YYYY-MM-DDTHH:mm" in the given IANA timezone for <input type="datetime-local">.
  */
@@ -112,8 +135,7 @@ function zonedWallTimeToIso(
 }
 
 function getZonedParts(date: Date, timeZone: string) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
+  const formatter = getCachedFormatter(PARTS_FORMATTER_CACHE, timeZone, "en-CA", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -122,19 +144,21 @@ function getZonedParts(date: Date, timeZone: string) {
     hourCycle: "h23",
   });
   const parts = formatter.formatToParts(date);
-  const pick = (type: string) =>
-    parts.find((p) => p.type === type)?.value ?? "00";
+  let year = "0000";
+  let month = "01";
+  let day = "01";
+  let hour = "00";
+  let minute = "00";
 
-  let hour = pick("hour");
-  if (hour === "24") hour = "00";
+  for (const part of parts) {
+    if (part.type === "year") year = part.value;
+    else if (part.type === "month") month = part.value;
+    else if (part.type === "day") day = part.value;
+    else if (part.type === "hour") hour = part.value === "24" ? "00" : part.value;
+    else if (part.type === "minute") minute = part.value;
+  }
 
-  return {
-    year: pick("year"),
-    month: pick("month"),
-    day: pick("day"),
-    hour,
-    minute: pick("minute"),
-  };
+  return { year, month, day, hour, minute };
 }
 
 export function formatStopDateTime(
@@ -145,8 +169,7 @@ export function formatStopDateTime(
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
 
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone,
+  return getCachedFormatter(DISPLAY_FORMATTER_CACHE, timeZone, "en-IN", {
     month: "short",
     day: "numeric",
     hour: "2-digit",

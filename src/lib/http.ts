@@ -29,7 +29,11 @@ export function jsonOk<T>(
   status = 200,
   headers?: HeadersInit
 ): NextResponse<T> {
-  return NextResponse.json(data, { status, headers });
+  const mergedHeaders = new Headers(headers);
+  if (!mergedHeaders.has("cache-control")) {
+    mergedHeaders.set("cache-control", "no-store");
+  }
+  return NextResponse.json(data, { status, headers: mergedHeaders });
 }
 
 export function jsonError(
@@ -45,7 +49,7 @@ export function jsonError(
           ? { code, message, details }
           : { code, message },
     },
-    { status }
+    { status, headers: { "cache-control": "no-store" } }
   );
 }
 

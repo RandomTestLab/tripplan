@@ -1,13 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
-import { withDbRetry } from "@/db";
-import { routeLegs, routeStops, trips } from "@/db/schema";
-import {
-  requireActiveOrAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-} from "@/lib/auth";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { routeLegs, routeStops } from "@/db/schema";
+import { withLockedTripMutation } from "@/lib/api/helpers";
+import { handleRouteError, jsonOk } from "@/lib/http";
 import {
   deriveStopTimes,
   detectStopOverlapWarnings,
@@ -32,41 +27,29 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN", schema: createStopSchema },
+      async ({ tx, body, now }) => {
+        const incomingOverride =
+          body.incomingMode !== undefined
+            ? assertValidTravelMode(body.incomingMode)
+            : undefined;
+        const outgoingOverride =
+          body.outgoingMode !== undefined
+            ? assertValidTravelMode(body.outgoingMode)
+            : undefined;
 
-    const body = await parseJsonBody(req, createStopSchema);
-    const incomingOverride =
-      body.incomingMode !== undefined
-        ? assertValidTravelMode(body.incomingMode)
-        : undefined;
-    const outgoingOverride =
-      body.outgoingMode !== undefined
-        ? assertValidTravelMode(body.outgoingMode)
-        : undefined;
-
-    const times = deriveStopTimes({
-      plannedArrival: body.plannedArrival ? new Date(body.plannedArrival) : null,
-      plannedDeparture: body.plannedDeparture
-        ? new Date(body.plannedDeparture)
-        : null,
-      durationMinutes: body.durationMinutes ?? null,
-    });
-
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
+        const times = deriveStopTimes({
+          plannedArrival: body.plannedArrival
+            ? new Date(body.plannedArrival)
+            : null,
+          plannedDeparture: body.plannedDeparture
+            ? new Date(body.plannedDeparture)
+            : null,
+          durationMinutes: body.durationMinutes ?? null,
+        });
 
         const { stops: currentStops, legs: currentLegs } =
           await loadOrderedRoute(tx, id);
@@ -184,7 +167,7 @@ export async function POST(
           routeVersion: updatedTrip.routeVersion,
           warnings,
         };
-      })
+      }
     );
 
     return jsonOk(result, 201);

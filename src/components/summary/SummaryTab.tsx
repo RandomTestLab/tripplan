@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   BarChart3,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ClientApiError, closeTrip, reopenTrip } from "@/lib/client/api";
 import { formatStopDateTime } from "@/lib/client/datetime";
 import type {
@@ -21,10 +23,22 @@ import type {
 } from "@/lib/client/types";
 import { downloadExpensesCsv } from "@/lib/export";
 import { formatMinorToDisplay } from "@/lib/finance/engine";
-import { CategoryChart } from "./CategoryChart";
-import { DailyTrendChart } from "./DailyTrendChart";
-import { PaidVsConsumedChart } from "./PaidVsConsumedChart";
 import { SettlementCards } from "./SettlementCards";
+
+const CategoryChart = dynamic(
+  () => import("./CategoryChart").then((m) => m.CategoryChart),
+  { ssr: false, loading: () => <Skeleton className="h-72 w-full rounded-2xl" /> }
+);
+
+const DailyTrendChart = dynamic(
+  () => import("./DailyTrendChart").then((m) => m.DailyTrendChart),
+  { ssr: false, loading: () => <Skeleton className="h-72 w-full rounded-2xl" /> }
+);
+
+const PaidVsConsumedChart = dynamic(
+  () => import("./PaidVsConsumedChart").then((m) => m.PaidVsConsumedChart),
+  { ssr: false, loading: () => <Skeleton className="h-72 w-full rounded-2xl" /> }
+);
 
 interface SummaryTabProps {
   trip: TripRecord;
@@ -54,7 +68,7 @@ export function SummaryTab({
   const currency = trip.baseCurrency;
   const expenseCount = expenses.length;
 
-  async function handleCloseTrip() {
+  const handleCloseTrip = useCallback(async () => {
     setBusy(true);
     try {
       await closeTrip(trip.id, trip.version);
@@ -76,9 +90,9 @@ export function SummaryTab({
     } finally {
       setBusy(false);
     }
-  }
+  }, [onRefresh, onToast, trip.id, trip.version]);
 
-  async function handleReopenTrip() {
+  const handleReopenTrip = useCallback(async () => {
     setBusy(true);
     try {
       await reopenTrip(trip.id, trip.version);
@@ -100,7 +114,7 @@ export function SummaryTab({
     } finally {
       setBusy(false);
     }
-  }
+  }, [onRefresh, onToast, trip.id, trip.version]);
 
   return (
     <section className="space-y-4">

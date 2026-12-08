@@ -1,14 +1,13 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { withDbRetry } from "@/db";
-import { expenses, expenseSplits, tripMembers, trips } from "@/db/schema";
+import { expenses, expenseSplits, tripMembers } from "@/db/schema";
 import {
-  requireActiveOrAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-} from "@/lib/auth";
+  assertExpectedVersion,
+  bumpTripDataVersion,
+  withLockedTripMutation,
+} from "@/lib/api/helpers";
 import { resolveExpenseSplits } from "@/lib/finance/engine";
 import type { MemberRole, SplitType } from "@/lib/finance/types";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { ApiError, handleRouteError, jsonOk } from "@/lib/http";
 import { createPrefixedId } from "@/lib/trip-helpers";
 import { computeSummaryForTrip, toMemberInputs } from "@/lib/trip-summary";
 import { updateExpenseSchema } from "@/lib/validation/expense";
@@ -38,25 +37,11 @@ export async function PATCH(
 ) {
   try {
     const { id, eid } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
-
-    const body = await parseJsonBody(req, updateExpenseSchema);
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
-
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN", schema: updateExpenseSchema },
+      async ({ tx, lockedTrip, currentMember, body, now }) => {
         const [existing] = await tx
           .select()
           .from(expenses)
@@ -73,29 +58,34 @@ export async function PATCH(
           existing.createdByMemberId
         );
 
-        const existingSplits = await tx
-          .select()
-          .from(expenseSplits)
-          .where(eq(expenseSplits.expenseId, eid))
-          .orderBy(asc(expenseSplits.memberId));
+        const [existingSplits, memberRows] = await Promise.all([
+          tx
+            .select()
+            .from(expenseSplits)
+            .where(eq(expenseSplits.expenseId, eid))
+            .orderBy(asc(expenseSplits.memberId)),
+          tx
+            .select()
+            .from(tripMembers)
+            .where(eq(tripMembers.tripId, id))
+            .orderBy(asc(tripMembers.joinedAt), asc(tripMembers.id)),
+        ]);
 
-        if (existing.version !== body.expectedVersion) {
-          throw new ApiError(
-            409,
-            "VERSION_CONFLICT",
-            "Expense was updated by another member.",
-            {
-              currentRecord: {
-                ...existing,
-                splits: existingSplits.map((s) => ({
-                  memberId: s.memberId,
-                  shareMinor: s.shareMinor,
-                  isOverride: s.isOverride,
-                })),
-              },
-            }
-          );
-        }
+        const conflictRecord = {
+          ...existing,
+          splits: existingSplits.map((s) => ({
+            memberId: s.memberId,
+            shareMinor: s.shareMinor,
+            isOverride: s.isOverride,
+          })),
+        };
+
+        assertExpectedVersion(
+          existing.version,
+          body.expectedVersion,
+          "Expense was updated by another member.",
+          conflictRecord
+        );
 
         const nextAmountMinor = body.amountMinor ?? existing.amountMinor;
         const nextExpenseAt =
@@ -107,12 +97,6 @@ export async function PATCH(
         const nextSplitType = (body.splitType ??
           existing.splitType) as SplitType;
         const nextIsUpfront = body.isUpfront ?? existing.isUpfront;
-
-        const memberRows = await tx
-          .select()
-          .from(tripMembers)
-          .where(eq(tripMembers.tripId, id))
-          .orderBy(asc(tripMembers.joinedAt), asc(tripMembers.id));
 
         const resolvedSplits = resolveExpenseSplits({
           amountMinor: nextAmountMinor,
@@ -167,16 +151,7 @@ export async function PATCH(
             409,
             "VERSION_CONFLICT",
             "Expense was updated by another member.",
-            {
-              currentRecord: {
-                ...existing,
-                splits: existingSplits.map((s) => ({
-                  memberId: s.memberId,
-                  shareMinor: s.shareMinor,
-                  isOverride: s.isOverride,
-                })),
-              },
-            }
+            { currentRecord: conflictRecord }
           );
         }
 
@@ -191,14 +166,7 @@ export async function PATCH(
           }))
         );
 
-        await tx
-          .update(trips)
-          .set({
-            dataVersion: sql`${trips.dataVersion} + 1`,
-            updatedAt: now,
-          })
-          .where(eq(trips.id, id));
-
+        await bumpTripDataVersion(tx, id, now);
         const summary = await computeSummaryForTrip(tx, lockedTrip);
 
         return {
@@ -208,7 +176,7 @@ export async function PATCH(
           },
           summary,
         };
-      })
+      }
     );
 
     return jsonOk(result, 200);
@@ -226,24 +194,11 @@ export async function DELETE(
 ) {
   try {
     const { id, eid } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
-
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
-
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN" },
+      async ({ tx, lockedTrip, currentMember, now }) => {
         const [existing] = await tx
           .select()
           .from(expenses)
@@ -264,21 +219,14 @@ export async function DELETE(
           .delete(expenses)
           .where(and(eq(expenses.id, eid), eq(expenses.tripId, id)));
 
-        await tx
-          .update(trips)
-          .set({
-            dataVersion: sql`${trips.dataVersion} + 1`,
-            updatedAt: now,
-          })
-          .where(eq(trips.id, id));
-
+        await bumpTripDataVersion(tx, id, now);
         const summary = await computeSummaryForTrip(tx, lockedTrip);
 
         return {
           deletedId: eid,
           summary,
         };
-      })
+      }
     );
 
     return jsonOk(result, 200);

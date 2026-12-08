@@ -1,18 +1,6 @@
 import crypto from "node:crypto";
 import { nanoid } from "nanoid";
-
-const JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-const AVATAR_COLORS = [
-  "#4F46E5",
-  "#0EA5E9",
-  "#059669",
-  "#D97706",
-  "#EC4899",
-  "#7C3AED",
-  "#0D9488",
-  "#E11D48",
-];
+import { AVATAR_COLORS, JOIN_CODE_ALPHABET } from "@/lib/constants";
 
 export function createPrefixedId(
   prefix: "trip" | "mem" | "stop" | "leg" | "exp" | "spl"

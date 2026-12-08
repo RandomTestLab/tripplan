@@ -36,18 +36,23 @@ export default function JoinTripPage({
   const [hasLocalToken, setHasLocalToken] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
 
-    getJoinInfo(normalizedCode)
+    getJoinInfo(normalizedCode, controller.signal)
       .then((res) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setInfo(res);
         setHasLocalToken(Boolean(getStoredMemberToken(res.trip.id)));
       })
-      .catch((err) => {
-        if (!active) return;
+      .catch((err: unknown) => {
+        if (
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
+        }
         if (err instanceof ClientApiError) {
           setLoadError(err.message);
         } else {
@@ -55,11 +60,11 @@ export default function JoinTripPage({
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [normalizedCode]);
 

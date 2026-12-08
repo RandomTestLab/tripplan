@@ -1,23 +1,7 @@
 import { z } from "zod";
-import type { CurrencyCode } from "@/lib/finance/types";
+import { CURRENCY_CODES } from "@/lib/constants";
 
-export const CURRENCY_CODES: readonly [CurrencyCode, ...CurrencyCode[]] = [
-  "INR",
-  "USD",
-  "EUR",
-  "GBP",
-  "AUD",
-  "CAD",
-  "SGD",
-  "AED",
-  "THB",
-  "JPY",
-  "KRW",
-  "VND",
-  "KWD",
-  "BHD",
-  "OMR",
-];
+export { CURRENCY_CODES };
 
 export function isValidYmdDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

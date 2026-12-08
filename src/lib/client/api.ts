@@ -5,6 +5,7 @@ import type {
   SplitType,
   TripSummary,
 } from "@/lib/finance/types";
+import { RECENT_TRIPS_LIMIT } from "@/lib/constants";
 import type {
   ExpenseRecord,
   LegRecord,
@@ -80,7 +81,7 @@ export function saveRecentTrip(entry: RecentTripEntry): void {
   if (typeof window === "undefined") return;
   try {
     const existing = getRecentTrips().filter((t) => t.tripId !== entry.tripId);
-    const updated = [entry, ...existing].slice(0, 8);
+    const updated = [entry, ...existing].slice(0, RECENT_TRIPS_LIMIT);
     window.localStorage.setItem(RECENT_TRIPS_KEY, JSON.stringify(updated));
   } catch {
     // Ignore storage quota errors in restricted browsing modes.
@@ -189,9 +190,13 @@ export interface JoinTripInfoResponse {
   existingMember: MemberRecord | null;
 }
 
-export function getJoinInfo(code: string): Promise<JoinTripInfoResponse> {
+export function getJoinInfo(
+  code: string,
+  signal?: AbortSignal
+): Promise<JoinTripInfoResponse> {
   return apiFetch<JoinTripInfoResponse>(
-    `/api/join/${encodeURIComponent(code.trim().toUpperCase())}`
+    `/api/join/${encodeURIComponent(code.trim().toUpperCase())}`,
+    { signal }
   );
 }
 
@@ -208,26 +213,34 @@ export async function joinTrip(code: string, name: string) {
   return res;
 }
 
-export function getTripSnapshot(tripId: string): Promise<TripSnapshot> {
+export function getTripSnapshot(
+  tripId: string,
+  signal?: AbortSignal
+): Promise<TripSnapshot> {
   return apiFetch<TripSnapshot>(`/api/trips/${encodeURIComponent(tripId)}`, {
     tripId,
+    signal,
   });
 }
 
-export function getTripSummary(tripId: string): Promise<TripSummary> {
+export function getTripSummary(
+  tripId: string,
+  signal?: AbortSignal
+): Promise<TripSummary> {
   return apiFetch<TripSummary>(
     `/api/trips/${encodeURIComponent(tripId)}/summary`,
-    { tripId }
+    { tripId, signal }
   );
 }
 
 export function syncTrip(
   tripId: string,
-  sinceVersion: number
+  sinceVersion: number,
+  signal?: AbortSignal
 ): Promise<SyncStatusResponse> {
   return apiFetch<SyncStatusResponse>(
     `/api/trips/${encodeURIComponent(tripId)}/sync?sinceVersion=${sinceVersion}`,
-    { tripId }
+    { tripId, signal }
   );
 }
 

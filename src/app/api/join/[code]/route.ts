@@ -28,7 +28,16 @@ export async function GET(
 
     const payload = await withDbRetry(async (db) => {
       const [trip] = await db
-        .select()
+        .select({
+          id: trips.id,
+          name: trips.name,
+          origin: trips.origin,
+          destination: trips.destination,
+          startDate: trips.startDate,
+          endDate: trips.endDate,
+          baseCurrency: trips.baseCurrency,
+          status: trips.status,
+        })
         .from(trips)
         .where(eq(trips.joinCode, normalizedCode))
         .limit(1);
@@ -41,39 +50,33 @@ export async function GET(
         );
       }
 
-      const [{ total }] = await db
-        .select({ total: count() })
-        .from(tripMembers)
-        .where(eq(tripMembers.tripId, trip.id));
-
       const rawToken = extractMemberToken(req, trip.id);
-      let existingMember = null;
-      if (rawToken) {
-        const [found] = await db
-          .select()
+      const [[{ total }], foundMembers] = await Promise.all([
+        db
+          .select({ total: count() })
           .from(tripMembers)
-          .where(
-            and(
-              eq(tripMembers.tripId, trip.id),
-              eq(tripMembers.tokenHash, hashMemberToken(rawToken))
-            )
-          )
-          .limit(1);
-        if (found) {
-          existingMember = sanitizeMember(found);
-        }
-      }
+          .where(eq(tripMembers.tripId, trip.id)),
+        rawToken
+          ? db
+              .select()
+              .from(tripMembers)
+              .where(
+                and(
+                  eq(tripMembers.tripId, trip.id),
+                  eq(tripMembers.tokenHash, hashMemberToken(rawToken))
+                )
+              )
+              .limit(1)
+          : Promise.resolve([]),
+      ]);
+
+      const existingMember = foundMembers[0]
+        ? sanitizeMember(foundMembers[0])
+        : null;
 
       return {
         trip: {
-          id: trip.id,
-          name: trip.name,
-          origin: trip.origin,
-          destination: trip.destination,
-          startDate: trip.startDate,
-          endDate: trip.endDate,
-          baseCurrency: trip.baseCurrency,
-          status: trip.status,
+          ...trip,
           memberCount: Number(total),
         },
         existingMember,

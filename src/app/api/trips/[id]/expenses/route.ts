@@ -1,14 +1,12 @@
-import { asc, eq, sql } from "drizzle-orm";
-import { withDbRetry } from "@/db";
-import { expenses, expenseSplits, tripMembers, trips } from "@/db/schema";
+import { asc, eq } from "drizzle-orm";
+import { expenses, expenseSplits, tripMembers } from "@/db/schema";
 import {
-  requireActiveOrAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-} from "@/lib/auth";
+  bumpTripDataVersion,
+  withLockedTripMutation,
+} from "@/lib/api/helpers";
 import { resolveExpenseSplits } from "@/lib/finance/engine";
 import type { MemberRole } from "@/lib/finance/types";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { handleRouteError, jsonOk } from "@/lib/http";
 import { createPrefixedId } from "@/lib/trip-helpers";
 import { computeSummaryForTrip, toMemberInputs } from "@/lib/trip-summary";
 import { createExpenseSchema } from "@/lib/validation/expense";
@@ -24,25 +22,12 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
-
-    const body = await parseJsonBody(req, createExpenseSchema);
-    const expenseAt = new Date(body.expenseAt);
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN", schema: createExpenseSchema },
+      async ({ tx, lockedTrip, currentMember, body, now }) => {
+        const expenseAt = new Date(body.expenseAt);
 
         const memberRows = await tx
           .select()
@@ -93,14 +78,7 @@ export async function POST(
           }))
         );
 
-        await tx
-          .update(trips)
-          .set({
-            dataVersion: sql`${trips.dataVersion} + 1`,
-            updatedAt: now,
-          })
-          .where(eq(trips.id, id));
-
+        await bumpTripDataVersion(tx, id, now);
         const summary = await computeSummaryForTrip(tx, lockedTrip);
 
         return {
@@ -110,7 +88,7 @@ export async function POST(
           },
           summary,
         };
-      })
+      }
     );
 
     return jsonOk(result, 201);

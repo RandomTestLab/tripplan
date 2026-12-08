@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   BedDouble,
   Car,
@@ -62,11 +62,11 @@ interface ExpenseCardProps {
   memberNameById: Map<string, string>;
   canMutate: boolean;
   busy: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
+  onEdit: (expense: ExpenseRecord) => void;
+  onDelete: (expense: ExpenseRecord) => void;
 }
 
-export function ExpenseCard({
+export const ExpenseCard = memo(function ExpenseCard({
   expense,
   currency,
   timezone,
@@ -182,7 +182,7 @@ export function ExpenseCard({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={onEdit}
+                  onClick={() => onEdit(expense)}
                   aria-label={`Edit ${expense.title}`}
                   className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40"
                 >
@@ -192,7 +192,7 @@ export function ExpenseCard({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={onDelete}
+                  onClick={() => void onDelete(expense)}
                   aria-label={`Delete ${expense.title}`}
                   className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-rose-600 hover:border-rose-300 hover:bg-rose-50 disabled:opacity-40"
                 >
@@ -206,7 +206,7 @@ export function ExpenseCard({
       </div>
     </article>
   );
-}
+});
 
 export function buildMemberNameMap(
   members: MemberRecord[]

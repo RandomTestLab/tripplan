@@ -1,12 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
-import { withDbRetry } from "@/db";
-import { routeLegs, trips } from "@/db/schema";
+import { routeLegs } from "@/db/schema";
 import {
-  requireActiveOrAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-} from "@/lib/auth";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+  assertExpectedVersion,
+  bumpTripDataVersion,
+  withLockedTripMutation,
+} from "@/lib/api/helpers";
+import { ApiError, handleRouteError, jsonOk } from "@/lib/http";
 import {
   assertValidTravelMode,
   updateLegSchema,
@@ -23,29 +22,15 @@ export async function PATCH(
 ) {
   try {
     const { id, legId } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
-
-    const body = await parseJsonBody(req, updateLegSchema);
-    const nextTravelMode =
-      body.travelMode !== undefined
-        ? assertValidTravelMode(body.travelMode)
-        : undefined;
-
-    const now = new Date();
-
-    const updatedLeg = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
+    const updatedLeg = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN", schema: updateLegSchema },
+      async ({ tx, body, now }) => {
+        const nextTravelMode =
+          body.travelMode !== undefined
+            ? assertValidTravelMode(body.travelMode)
+            : undefined;
 
         const [existing] = await tx
           .select()
@@ -57,14 +42,12 @@ export async function PATCH(
           throw new ApiError(404, "LEG_NOT_FOUND", "Route leg not found.");
         }
 
-        if (existing.version !== body.expectedVersion) {
-          throw new ApiError(
-            409,
-            "VERSION_CONFLICT",
-            "Route leg was updated by another member.",
-            { currentRecord: existing }
-          );
-        }
+        assertExpectedVersion(
+          existing.version,
+          body.expectedVersion,
+          "Route leg was updated by another member.",
+          existing
+        );
 
         const [updated] = await tx
           .update(routeLegs)
@@ -97,16 +80,9 @@ export async function PATCH(
           );
         }
 
-        await tx
-          .update(trips)
-          .set({
-            dataVersion: sql`${trips.dataVersion} + 1`,
-            updatedAt: now,
-          })
-          .where(eq(trips.id, id));
-
+        await bumpTripDataVersion(tx, id, now);
         return updated;
-      })
+      }
     );
 
     return jsonOk({ leg: updatedLeg }, 200);

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Check, Copy, Lock, Pencil, UserMinus, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import {
   ClientApiError,
   getStoredMemberToken,
@@ -46,24 +47,29 @@ export function GroupTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
-  const [copiedReconnect, setCopiedReconnect] = useState(false);
+  const { copiedKey, copyText } = useCopyFeedback<"reconnect">();
+  const copiedReconnect = copiedKey === "reconnect";
 
   const isAdmin = currentMember.role === "ADMIN";
   const isClosed = trip.status === "CLOSED";
   const canManage = isAdmin && !isClosed;
 
-  const balanceByMemberId = new Map(
-    summary.balances.map((b) => [b.memberId, b.netMinor])
+  const balanceByMemberId = useMemo(
+    () => new Map(summary.balances.map((b) => [b.memberId, b.netMinor])),
+    [summary.balances]
   );
 
-  function openMemberModal(member: MemberRecord, leftNow: boolean) {
-    setEditingMember(member);
-    setPrefillLeftNow(leftNow);
-    setModalError(null);
-    setModalOpen(true);
-  }
+  const openMemberModal = useCallback(
+    (member: MemberRecord, leftNow: boolean) => {
+      setEditingMember(member);
+      setPrefillLeftNow(leftNow);
+      setModalError(null);
+      setModalOpen(true);
+    },
+    []
+  );
 
-  async function handleCopyMyReconnect() {
+  const handleCopyMyReconnect = useCallback(async () => {
     const token = getStoredMemberToken(trip.id);
     if (!token || typeof window === "undefined") {
       onToast(
@@ -73,15 +79,13 @@ export function GroupTab({
       return;
     }
     const url = `${window.location.origin}/t/${trip.id}?token=${encodeURIComponent(token)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedReconnect(true);
+    const ok = await copyText("reconnect", url);
+    if (ok) {
       onToast("success", "Personal reconnect link copied.");
-      window.setTimeout(() => setCopiedReconnect(false), 2000);
-    } catch {
+    } else {
       onToast("error", "Clipboard access unavailable.");
     }
-  }
+  }, [copyText, onToast, trip.id]);
 
   async function handleSaveMember(payload: MemberEditSubmitPayload) {
     if (!editingMember) return;

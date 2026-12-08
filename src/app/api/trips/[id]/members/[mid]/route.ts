@@ -1,24 +1,24 @@
-import { and, count, eq, ne, sql } from "drizzle-orm";
-import { withDbRetry } from "@/db";
-import { expenses, expenseSplits, tripMembers, trips } from "@/db/schema";
+import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { expenses, expenseSplits, tripMembers } from "@/db/schema";
 import {
-  requireAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-  sanitizeMember,
-} from "@/lib/auth";
+  assertExpectedVersion,
+  bumpTripDataVersion,
+  withLockedTripMutation,
+} from "@/lib/api/helpers";
+import { sanitizeMember } from "@/lib/auth";
 import {
   calculateEqualSplit,
   isMemberTimeEligible,
 } from "@/lib/finance/engine";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+import { ApiError, handleRouteError, jsonOk } from "@/lib/http";
+import { createPrefixedId } from "@/lib/trip-helpers";
 import { loadTripExpensesWithSplits } from "@/lib/trip-summary";
 import { updateMemberSchema } from "@/lib/validation/trip";
 
 export const dynamic = "force-dynamic";
 
 /**
- * PATCH /api/trips/[id]/members/[mid] — Admin member role & membership-window updates with retroactive split adjustment.
+ * PATCH /api/trips/[id]/members/[mid] — Admin member role & membership-window updates with batched retroactive split recalculation.
  */
 export async function PATCH(
   req: Request,
@@ -26,26 +26,11 @@ export async function PATCH(
 ) {
   try {
     const { id, mid } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireAdmin(currentMember);
-
-    const body = await parseJsonBody(req, updateMemberSchema);
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-
-        requireTripOpen(lockedTrip);
-
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ADMIN", schema: updateMemberSchema },
+      async ({ tx, body, now }) => {
         const [target] = await tx
           .select()
           .from(tripMembers)
@@ -56,14 +41,12 @@ export async function PATCH(
           throw new ApiError(404, "MEMBER_NOT_FOUND", "Member not found.");
         }
 
-        if (target.version !== body.expectedVersion) {
-          throw new ApiError(
-            409,
-            "VERSION_CONFLICT",
-            "Member record was updated by another member.",
-            { currentRecord: sanitizeMember(target) }
-          );
-        }
+        assertExpectedVersion(
+          target.version,
+          body.expectedVersion,
+          "Member record was updated by another member.",
+          sanitizeMember(target)
+        );
 
         const nextRole = body.role ?? (target.role as "ADMIN" | "MEMBER");
         if (target.role === "ADMIN" && nextRole === "MEMBER") {
@@ -87,7 +70,9 @@ export async function PATCH(
         }
 
         const nextJoinedAt =
-          body.joinedAt !== undefined ? new Date(body.joinedAt) : target.joinedAt;
+          body.joinedAt !== undefined
+            ? new Date(body.joinedAt)
+            : target.joinedAt;
         const nextLeftAt =
           body.leftAt !== undefined
             ? body.leftAt === null
@@ -135,6 +120,16 @@ export async function PATCH(
 
         const warnings: string[] = [];
         const recalculatedExpenseIds: string[] = [];
+        const touchedExpenseIds: string[] = [];
+        const overrideExpenseIds: string[] = [];
+        const splitDeleteExpenseIds: string[] = [];
+        const splitInsertRows: Array<{
+          id: string;
+          expenseId: string;
+          memberId: string;
+          shareMinor: number;
+          isOverride: boolean;
+        }> = [];
 
         const windowChanged =
           nextJoinedAt.getTime() !== target.joinedAt.getTime() ||
@@ -158,111 +153,88 @@ export async function PATCH(
               exp.splitType === "EQUAL" &&
               !memberSplit.isOverride
             ) {
-              const remainingIds = exp.splits
-                .filter((s) => s.memberId !== mid)
-                .map((s) => s.memberId);
+              const remainingSplits = exp.splits.filter(
+                (s) => s.memberId !== mid
+              );
 
-              if (remainingIds.length >= 1) {
+              if (remainingSplits.length >= 1) {
+                const overrideByMemberId = new Map(
+                  remainingSplits.map((s) => [s.memberId, s.isOverride])
+                );
                 const newShares = calculateEqualSplit(
                   exp.amountMinor,
-                  remainingIds
+                  remainingSplits.map((s) => s.memberId)
                 );
 
-                await tx
-                  .delete(expenseSplits)
-                  .where(
-                    and(
-                      eq(expenseSplits.expenseId, exp.id),
-                      eq(expenseSplits.memberId, mid)
-                    )
-                  );
-
+                splitDeleteExpenseIds.push(exp.id);
                 for (const share of newShares) {
-                  await tx
-                    .update(expenseSplits)
-                    .set({ shareMinor: share.shareMinor })
-                    .where(
-                      and(
-                        eq(expenseSplits.expenseId, exp.id),
-                        eq(expenseSplits.memberId, share.memberId)
-                      )
-                    );
+                  splitInsertRows.push({
+                    id: createPrefixedId("spl"),
+                    expenseId: exp.id,
+                    memberId: share.memberId,
+                    shareMinor: share.shareMinor,
+                    isOverride: overrideByMemberId.get(share.memberId) ?? false,
+                  });
                 }
 
-                await tx
-                  .update(expenses)
-                  .set({
-                    version: sql`${expenses.version} + 1`,
-                    updatedAt: now,
-                  })
-                  .where(eq(expenses.id, exp.id));
-
                 recalculatedExpenseIds.push(exp.id);
+                touchedExpenseIds.push(exp.id);
               } else {
-                await tx
-                  .update(expenseSplits)
-                  .set({ isOverride: true })
-                  .where(
-                    and(
-                      eq(expenseSplits.expenseId, exp.id),
-                      eq(expenseSplits.memberId, mid)
-                    )
-                  );
-
-                await tx
-                  .update(expenses)
-                  .set({
-                    version: sql`${expenses.version} + 1`,
-                    updatedAt: now,
-                  })
-                  .where(eq(expenses.id, exp.id));
-
+                overrideExpenseIds.push(exp.id);
+                touchedExpenseIds.push(exp.id);
                 warnings.push(
                   `Expense ${exp.id} ("${exp.title}") has "${updatedMember.name}" as sole participant outside membership window; marked as override.`
                 );
               }
             } else {
               if (!memberSplit.isOverride) {
-                await tx
-                  .update(expenseSplits)
-                  .set({ isOverride: true })
-                  .where(
-                    and(
-                      eq(expenseSplits.expenseId, exp.id),
-                      eq(expenseSplits.memberId, mid)
-                    )
-                  );
-
-                await tx
-                  .update(expenses)
-                  .set({
-                    version: sql`${expenses.version} + 1`,
-                    updatedAt: now,
-                  })
-                  .where(eq(expenses.id, exp.id));
+                overrideExpenseIds.push(exp.id);
+                touchedExpenseIds.push(exp.id);
               }
-
               warnings.push(
                 `Expense ${exp.id} ("${exp.title}") includes "${updatedMember.name}" outside membership window; amounts preserved and marked as override.`
               );
             }
           }
+
+          if (splitDeleteExpenseIds.length > 0) {
+            await tx
+              .delete(expenseSplits)
+              .where(inArray(expenseSplits.expenseId, splitDeleteExpenseIds));
+            await tx.insert(expenseSplits).values(splitInsertRows);
+          }
+
+          if (overrideExpenseIds.length > 0) {
+            await tx
+              .update(expenseSplits)
+              .set({ isOverride: true })
+              .where(
+                and(
+                  inArray(expenseSplits.expenseId, overrideExpenseIds),
+                  eq(expenseSplits.memberId, mid)
+                )
+              );
+          }
+
+          if (touchedExpenseIds.length > 0) {
+            await tx
+              .update(expenses)
+              .set({
+                version: sql`${expenses.version} + 1`,
+                updatedAt: now,
+              })
+              .where(inArray(expenses.id, touchedExpenseIds));
+          }
         }
 
-        await tx
-          .update(trips)
-          .set({
-            dataVersion: sql`${trips.dataVersion} + 1`,
-            updatedAt: now,
-          })
-          .where(eq(trips.id, id));
+        await bumpTripDataVersion(tx, id, now);
 
         return {
           member: sanitizeMember(updatedMember),
           warnings,
           recalculatedExpenseIds,
         };
-      })
+      }
     );
 
     return jsonOk(result, 200);

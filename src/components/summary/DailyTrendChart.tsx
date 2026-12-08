@@ -18,15 +18,17 @@ import {
 } from "@/lib/finance/types";
 import { ChartTooltip } from "./ChartTooltip";
 
+const UTC_SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
 function formatYmdShort(ymd: string): string {
   const [y, m, d] = ymd.split("-").map(Number);
   if (!y || !m || !d) return ymd;
   const date = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(date);
+  return UTC_SHORT_DATE_FORMATTER.format(date);
 }
 
 function formatAxisMinor(minor: number, currency: CurrencyCode): string {

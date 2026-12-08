@@ -1,12 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
-import { withDbRetry } from "@/db";
-import { routeLegs, routeStops, trips } from "@/db/schema";
+import { routeLegs, routeStops } from "@/db/schema";
 import {
-  requireActiveOrAdmin,
-  requireTripOpen,
-  resolveTripAuth,
-} from "@/lib/auth";
-import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/http";
+  assertExpectedVersion,
+  withLockedTripMutation,
+} from "@/lib/api/helpers";
+import { ApiError, handleRouteError, jsonOk } from "@/lib/http";
 import {
   deriveStopTimes,
   detectStopOverlapWarnings,
@@ -27,25 +25,11 @@ export async function PATCH(
 ) {
   try {
     const { id, stopId } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
-
-    const body = await parseJsonBody(req, updateStopSchema);
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
-
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN", schema: updateStopSchema },
+      async ({ tx, body, now }) => {
         const [existing] = await tx
           .select()
           .from(routeStops)
@@ -56,14 +40,12 @@ export async function PATCH(
           throw new ApiError(404, "STOP_NOT_FOUND", "Stop not found.");
         }
 
-        if (existing.version !== body.expectedVersion) {
-          throw new ApiError(
-            409,
-            "VERSION_CONFLICT",
-            "Stop was updated by another member.",
-            { currentRecord: existing }
-          );
-        }
+        assertExpectedVersion(
+          existing.version,
+          body.expectedVersion,
+          "Stop was updated by another member.",
+          existing
+        );
 
         const nextArrival =
           body.plannedArrival !== undefined
@@ -131,7 +113,7 @@ export async function PATCH(
         const warnings = detectStopOverlapWarnings(orderedStops);
 
         return { stop: updatedStop, warnings };
-      })
+      }
     );
 
     return jsonOk(result, 200);
@@ -149,8 +131,6 @@ export async function DELETE(
 ) {
   try {
     const { id, stopId } = await context.params;
-    const { currentMember } = await resolveTripAuth(req, id);
-    requireActiveOrAdmin(currentMember);
 
     const url = new URL(req.url);
     const expectedRouteRaw = url.searchParams.get("expectedRouteVersion");
@@ -167,21 +147,11 @@ export async function DELETE(
       expectedRouteVersion = parsed;
     }
 
-    const now = new Date();
-
-    const result = await withDbRetry((db) =>
-      db.transaction(async (tx) => {
-        const [lockedTrip] = await tx
-          .select()
-          .from(trips)
-          .where(eq(trips.id, id))
-          .for("update");
-
-        if (!lockedTrip) {
-          throw new ApiError(404, "TRIP_NOT_FOUND", "Trip not found.");
-        }
-        requireTripOpen(lockedTrip);
-
+    const result = await withLockedTripMutation(
+      req,
+      id,
+      { role: "ACTIVE_OR_ADMIN" },
+      async ({ tx, lockedTrip, now }) => {
         const { stops: currentStops, legs: currentLegs } =
           await loadOrderedRoute(tx, id);
 
@@ -261,7 +231,7 @@ export async function DELETE(
           legs: updatedLegs,
           routeVersion: updatedTrip.routeVersion,
         };
-      })
+      }
     );
 
     return jsonOk(result, 200);

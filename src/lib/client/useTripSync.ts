@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { POLL_INTERVAL_MS } from "@/lib/constants";
 import {
   ClientApiError,
   getTripSnapshot,
@@ -9,8 +10,6 @@ import {
   syncTrip,
 } from "./api";
 import type { TripSnapshot, TripSummary } from "./types";
-
-const POLL_INTERVAL_MS = 5000;
 
 export interface UseTripSyncResult {
   snapshot: TripSnapshot | null;
@@ -25,10 +24,18 @@ export interface UseTripSyncResult {
   applySummary: (next: TripSummary) => void;
 }
 
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
 /**
- * Loads trip snapshot & summary and polls /sync every 5s while the tab is visible.
+ * Loads trip snapshot & summary, skips redundant re-renders when trip versions match,
+ * aborts stale requests on unmount/trip change, and polls /sync only while visible.
  */
-export function useTripSync(tripId: string): UseTripSyncResult {
+export function useTripSync(
+  tripId: string,
+  enabled = true
+): UseTripSyncResult {
   const [snapshot, setSnapshot] = useState<TripSnapshot | null>(null);
   const [summary, setSummary] = useState<TripSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,13 +44,26 @@ export function useTripSync(tripId: string): UseTripSyncResult {
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
+  const snapshotRef = useRef<TripSnapshot | null>(null);
   const dataVersionRef = useRef<number | null>(null);
   const inFlightRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const commitVersionRefs = useCallback((next: TripSnapshot) => {
+    snapshotRef.current = next;
+    dataVersionRef.current = next.trip.dataVersion;
+  }, []);
 
   const fetchFullData = useCallback(
     async (isInitial = false) => {
-      if (inFlightRef.current) return;
+      if (inFlightRef.current && !isInitial) return;
+      if (isInitial) {
+        abortRef.current?.abort();
+      }
+      const controller = new AbortController();
+      abortRef.current = controller;
       inFlightRef.current = true;
+
       if (isInitial) {
         setLoading(true);
       } else {
@@ -52,15 +72,29 @@ export function useTripSync(tripId: string): UseTripSyncResult {
 
       try {
         const [nextSnapshot, nextSummary] = await Promise.all([
-          getTripSnapshot(tripId),
-          getTripSummary(tripId),
+          getTripSnapshot(tripId, controller.signal),
+          getTripSummary(tripId, controller.signal),
         ]);
-        setSnapshot(nextSnapshot);
-        setSummary(nextSummary);
+        if (controller.signal.aborted) return;
+
+        const prevSnap = snapshotRef.current;
+        const versionsMatch =
+          !isInitial &&
+          prevSnap !== null &&
+          prevSnap.trip.version === nextSnapshot.trip.version &&
+          prevSnap.trip.dataVersion === nextSnapshot.trip.dataVersion &&
+          prevSnap.trip.routeVersion === nextSnapshot.trip.routeVersion &&
+          prevSnap.currentMember.id === nextSnapshot.currentMember.id;
+
+        if (!versionsMatch) {
+          setSnapshot(nextSnapshot);
+          setSummary(nextSummary);
+          commitVersionRefs(nextSnapshot);
+        }
+
         setError(null);
         setSyncWarning(null);
         setLastSyncedAt(new Date());
-        dataVersionRef.current = nextSnapshot.trip.dataVersion;
 
         saveRecentTrip({
           tripId: nextSnapshot.trip.id,
@@ -74,23 +108,30 @@ export function useTripSync(tripId: string): UseTripSyncResult {
           lastVisitedAt: new Date().toISOString(),
         });
       } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted) return;
         const normalized =
           err instanceof Error ? err : new Error("Failed to load trip data.");
-        if (isInitial || !snapshot) {
+        if (isInitial || !snapshotRef.current) {
           setError(normalized);
         } else {
           setSyncWarning(normalized.message);
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
         inFlightRef.current = false;
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [tripId, snapshot]
+    [commitVersionRefs, tripId]
   );
 
   const checkSync = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
     const sinceVersion = dataVersionRef.current;
     if (sinceVersion === null) {
       await fetchFullData(false);
@@ -98,8 +139,12 @@ export function useTripSync(tripId: string): UseTripSyncResult {
     }
     if (inFlightRef.current) return;
 
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const syncRes = await syncTrip(tripId, sinceVersion);
+      const syncRes = await syncTrip(tripId, sinceVersion, controller.signal);
+      if (controller.signal.aborted) return;
+
       if (syncRes.changed) {
         await fetchFullData(false);
       } else {
@@ -107,6 +152,7 @@ export function useTripSync(tripId: string): UseTripSyncResult {
         setSyncWarning(null);
       }
     } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) return;
       const msg =
         err instanceof Error ? err.message : "Unable to check for updates.";
       setSyncWarning(msg);
@@ -114,12 +160,16 @@ export function useTripSync(tripId: string): UseTripSyncResult {
   }, [fetchFullData, tripId]);
 
   useEffect(() => {
+    if (!enabled) return;
     void fetchFullData(true);
-    // Only run on tripId change to avoid re-triggering initial load loops.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tripId]);
+    return () => {
+      abortRef.current?.abort();
+      inFlightRef.current = false;
+    };
+  }, [enabled, fetchFullData]);
 
   useEffect(() => {
+    if (!enabled) return;
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void checkSync();
@@ -140,13 +190,16 @@ export function useTripSync(tripId: string): UseTripSyncResult {
       window.removeEventListener("focus", handleVisibilityOrFocus);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
     };
-  }, [checkSync]);
+  }, [checkSync, enabled]);
 
-  const applySnapshot = useCallback((next: TripSnapshot) => {
-    setSnapshot(next);
-    dataVersionRef.current = next.trip.dataVersion;
-    setLastSyncedAt(new Date());
-  }, []);
+  const applySnapshot = useCallback(
+    (next: TripSnapshot) => {
+      setSnapshot(next);
+      commitVersionRefs(next);
+      setLastSyncedAt(new Date());
+    },
+    [commitVersionRefs]
+  );
 
   const applySummary = useCallback((next: TripSummary) => {
     setSummary(next);

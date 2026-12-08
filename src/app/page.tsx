@@ -17,7 +17,8 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ToastStack, type ToastMessage } from "@/components/ui/Toast";
+import { ToastStack } from "@/components/ui/Toast";
+import { useToastQueue } from "@/hooks/useToastQueue";
 import {
   ClientApiError,
   createTrip,
@@ -59,15 +60,7 @@ export default function HomePage() {
   const [timezone, setTimezone] = useState("Asia/Kolkata");
   const [creatorName, setCreatorName] = useState("");
 
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-
-  function pushToast(tone: ToastMessage["tone"], text: string) {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, tone, text }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
-  }
+  const { toasts, pushToast, dismissToast } = useToastQueue();
 
   useEffect(() => {
     setRecentTrips(getRecentTrips());
@@ -406,12 +399,7 @@ export default function HomePage() {
         </form>
       </Modal>
 
-      <ToastStack
-        toasts={toasts}
-        onDismiss={(id) =>
-          setToasts((prev) => prev.filter((item) => item.id !== id))
-        }
-      />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

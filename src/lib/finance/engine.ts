@@ -15,6 +15,35 @@ import {
   type TripSummary,
 } from "./types";
 
+const MAX_FORMATTER_CACHE = 64;
+
+const EN_US_INT_FORMATTER = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 0,
+});
+
+const YMD_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function getYmdFormatter(timeZone: string): Intl.DateTimeFormat {
+  const cached = YMD_FORMATTER_CACHE.get(timeZone);
+  if (cached) return cached;
+
+  if (YMD_FORMATTER_CACHE.size >= MAX_FORMATTER_CACHE) {
+    const oldestKey = YMD_FORMATTER_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      YMD_FORMATTER_CACHE.delete(oldestKey);
+    }
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  YMD_FORMATTER_CACHE.set(timeZone, formatter);
+  return formatter;
+}
+
 const ALL_CATEGORIES: readonly ExpenseCategory[] = [
   "stay",
   "food",
@@ -24,12 +53,15 @@ const ALL_CATEGORIES: readonly ExpenseCategory[] = [
   "other",
 ];
 
+const EXACT_DP_MAX_ACTIVE = 14;
+
 function compareStringsAsc(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
  * Parses a decimal string (e.g. "19.99") into exact minor integer units without floating-point math.
+ * @complexity Time: O(L) where L is input length. Space: O(L).
  */
 export function parseMajorToMinor(input: string, currency: CurrencyCode): number {
   const trimmed = input.trim();
@@ -73,6 +105,7 @@ export function parseMajorToMinor(input: string, currency: CurrencyCode): number
 
 /**
  * Formats minor integer units into a display currency string using en-US grouping and exact currency precision.
+ * @complexity Time: O(1) (fixed integer digits + cached Intl.NumberFormat). Space: O(1).
  */
 export function formatMinorToDisplay(
   minor: number,
@@ -92,9 +125,7 @@ export function formatMinorToDisplay(
   const intPart = Math.floor(abs / divisor);
   const fracPart = abs - intPart * divisor;
 
-  const formattedInt = new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 0,
-  }).format(intPart);
+  const formattedInt = EN_US_INT_FORMATTER.format(intPart);
 
   const numericStr =
     decimals === 0
@@ -106,6 +137,7 @@ export function formatMinorToDisplay(
 
 /**
  * Returns true if the expense timestamp falls within [joinedAt, leftAt] (inclusive).
+ * @complexity Time: O(1). Space: O(1).
  */
 export function isMemberTimeEligible(
   member: Pick<MemberInput, "joinedAt" | "leftAt">,
@@ -120,6 +152,7 @@ export function isMemberTimeEligible(
 
 /**
  * Filters members to those time-eligible at the given expense timestamp.
+ * @complexity Time: O(M) where M is member count. Space: O(M).
  */
 export function getEligibleMembers(
   members: MemberInput[],
@@ -130,6 +163,7 @@ export function getEligibleMembers(
 
 /**
  * Splits an integer minor-unit amount equally, distributing any remainder +1 to the first sorted member IDs.
+ * @complexity Time: O(P log P) where P is participant count. Space: O(P).
  */
 export function calculateEqualSplit(
   amountMinor: number,
@@ -181,6 +215,7 @@ export function calculateEqualSplit(
 
 /**
  * Validates an exact split so all participants are unique, positive safe integers, and sum to amountMinor.
+ * @complexity Time: O(P log P) where P is participant count. Space: O(P).
  */
 export function validateExactSplit(
   amountMinor: number,
@@ -241,6 +276,7 @@ export function validateExactSplit(
 
 /**
  * Computes and authorizes expense split rows enforcing membership-time windows, upfront costs, and Admin overrides.
+ * @complexity Time: O(M + P log P) where M is trip member count and P is participant count. Space: O(M + P).
  */
 export function resolveExpenseSplits(params: {
   amountMinor: number;
@@ -330,6 +366,7 @@ export function resolveExpenseSplits(params: {
 
 /**
  * Computes per-member paid, consumed, and net balances sorted by netMinor DESC, memberId ASC.
+ * @complexity Time: O(E * P_avg + M log M) (single-pass O(E + M) aggregation over splits). Space: O(M).
  */
 export function computeBalances(
   members: MemberInput[],
@@ -422,30 +459,73 @@ export function computeBalances(
   return balances;
 }
 
+interface HeapEntry {
+  memberId: string;
+  remaining: number;
+}
+
+function isHigherPriority(a: HeapEntry, b: HeapEntry): boolean {
+  return (
+    a.remaining > b.remaining ||
+    (a.remaining === b.remaining && a.memberId < b.memberId)
+  );
+}
+
+function siftDown(heap: HeapEntry[], startIdx: number): void {
+  const len = heap.length;
+  let idx = startIdx;
+  while (true) {
+    const left = idx * 2 + 1;
+    if (left >= len) break;
+    const right = left + 1;
+    let best = left;
+    if (right < len && isHigherPriority(heap[right], heap[left])) {
+      best = right;
+    }
+    if (!isHigherPriority(heap[best], heap[idx])) break;
+    const tmp = heap[idx];
+    heap[idx] = heap[best];
+    heap[best] = tmp;
+    idx = best;
+  }
+}
+
+function buildMaxHeap(entries: HeapEntry[]): HeapEntry[] {
+  for (let i = Math.floor(entries.length / 2) - 1; i >= 0; i--) {
+    siftDown(entries, i);
+  }
+  return entries;
+}
+
+function popMax(heap: HeapEntry[]): HeapEntry {
+  const top = heap[0];
+  const last = heap.pop()!;
+  if (heap.length > 0) {
+    heap[0] = last;
+    siftDown(heap, 0);
+  }
+  return top;
+}
+
 function settleSubsetGreedy(
   subset: Array<{ memberId: string; netMinor: number }>
 ): SettlementTransfer[] {
-  const debtors = subset
-    .filter((b) => b.netMinor < 0)
-    .map((b) => ({ memberId: b.memberId, remaining: -b.netMinor }));
-  const creditors = subset
-    .filter((b) => b.netMinor > 0)
-    .map((b) => ({ memberId: b.memberId, remaining: b.netMinor }));
+  const debtorEntries: HeapEntry[] = [];
+  const creditorEntries: HeapEntry[] = [];
 
+  for (const b of subset) {
+    if (b.netMinor < 0) {
+      debtorEntries.push({ memberId: b.memberId, remaining: -b.netMinor });
+    } else if (b.netMinor > 0) {
+      creditorEntries.push({ memberId: b.memberId, remaining: b.netMinor });
+    }
+  }
+
+  const debtors = buildMaxHeap(debtorEntries);
+  const creditors = buildMaxHeap(creditorEntries);
   const transfers: SettlementTransfer[] = [];
 
   while (debtors.length > 0 && creditors.length > 0) {
-    debtors.sort((a, b) =>
-      b.remaining !== a.remaining
-        ? b.remaining - a.remaining
-        : compareStringsAsc(a.memberId, b.memberId)
-    );
-    creditors.sort((a, b) =>
-      b.remaining !== a.remaining
-        ? b.remaining - a.remaining
-        : compareStringsAsc(a.memberId, b.memberId)
-    );
-
     const debtor = debtors[0];
     const creditor = creditors[0];
     const amountMinor = Math.min(debtor.remaining, creditor.remaining);
@@ -460,10 +540,15 @@ function settleSubsetGreedy(
     creditor.remaining -= amountMinor;
 
     if (debtor.remaining === 0) {
-      debtors.shift();
+      popMax(debtors);
+    } else {
+      siftDown(debtors, 0);
     }
+
     if (creditor.remaining === 0) {
-      creditors.shift();
+      popMax(creditors);
+    } else {
+      siftDown(creditors, 0);
     }
   }
 
@@ -471,8 +556,10 @@ function settleSubsetGreedy(
 }
 
 /**
- * Computes a deterministic debt simplification plan using exact zero-sum subset DP for M <= 12
- * and deterministic largest-first greedy settlement for M > 12.
+ * Computes a deterministic debt simplification plan by pre-eliminating zero balances and
+ * exact opposite pairs (+x / -x), then using exact zero-sum subset DP for R <= 14 unmatched
+ * active members and O(R log R) heap greedy settlement for larger groups.
+ * @complexity Time: O(M log M + 3^R) for R <= 14 unmatched active members, else O(M log M). Space: O(2^R) typed arrays for R <= 14, else O(M).
  */
 export function simplifyDebts(
   balances: Array<{ memberId: string; netMinor: number }>
@@ -504,64 +591,103 @@ export function simplifyDebts(
     .filter((b) => b.netMinor !== 0)
     .sort((a, b) => compareStringsAsc(a.memberId, b.memberId));
 
-  const m = active.length;
-  if (m === 0) {
+  if (active.length === 0) {
     return [];
   }
 
-  let transfers: SettlementTransfer[];
-
-  if (m <= 12) {
-    const totalMasks = 1 << m;
-    // Float64Array preserves exact integer precision up to 2^53 - 1 minor units.
-    const subsetSum = new Float64Array(totalMasks);
-    const dp = new Int8Array(totalMasks);
-    const choice = new Int16Array(totalMasks);
-
-    for (let mask = 1; mask < totalMasks; mask++) {
-      const lsb = mask & -mask;
-      const bit = 31 - Math.clz32(lsb);
-      subsetSum[mask] = subsetSum[mask ^ lsb] + active[bit].netMinor;
-    }
-
-    for (let mask = 1; mask < totalMasks; mask++) {
-      if (subsetSum[mask] !== 0) continue;
-
-      dp[mask] = 1;
-      choice[mask] = mask;
-
-      const lsb = mask & -mask;
-      for (let sub = (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask) {
-        if ((sub & lsb) === 0 || subsetSum[sub] !== 0) continue;
-        const rest = mask ^ sub;
-        const cand = dp[sub] + dp[rest];
-        if (cand > dp[mask] || (cand === dp[mask] && sub < choice[mask])) {
-          dp[mask] = cand;
-          choice[mask] = sub;
-        }
+  // Pre-eliminate exact opposite (+x / -x) pairs in deterministic memberId order.
+  const positiveQueues = new Map<number, number[]>();
+  for (let i = 0; i < active.length; i++) {
+    const val = active[i].netMinor;
+    if (val > 0) {
+      const queue = positiveQueues.get(val);
+      if (queue) {
+        queue.push(i);
+      } else {
+        positiveQueues.set(val, [i]);
       }
     }
+  }
 
-    transfers = [];
-    const emitFromMask = (mask: number): void => {
-      const chosen = choice[mask];
-      if (chosen === mask) {
-        const subset: Array<{ memberId: string; netMinor: number }> = [];
-        for (let i = 0; i < m; i++) {
-          if ((mask & (1 << i)) !== 0) {
-            subset.push(active[i]);
+  const matched = new Uint8Array(active.length);
+  const transfers: SettlementTransfer[] = [];
+
+  for (let i = 0; i < active.length; i++) {
+    const val = active[i].netMinor;
+    if (val >= 0) continue;
+    const queue = positiveQueues.get(-val);
+    if (queue && queue.length > 0) {
+      const credIdx = queue.shift()!;
+      matched[i] = 1;
+      matched[credIdx] = 1;
+      transfers.push({
+        fromMemberId: active[i].memberId,
+        toMemberId: active[credIdx].memberId,
+        amountMinor: -val,
+      });
+    }
+  }
+
+  const remaining: Array<{ memberId: string; netMinor: number }> = [];
+  for (let i = 0; i < active.length; i++) {
+    if (matched[i] === 0) {
+      remaining.push(active[i]);
+    }
+  }
+
+  const r = remaining.length;
+  if (r > 0) {
+    if (r <= EXACT_DP_MAX_ACTIVE) {
+      const totalMasks = 1 << r;
+      // Float64Array preserves exact integer precision up to 2^53 - 1 minor units.
+      const subsetSum = new Float64Array(totalMasks);
+      const dp = new Uint8Array(totalMasks);
+      const choice = new Int32Array(totalMasks);
+
+      for (let mask = 1; mask < totalMasks; mask++) {
+        const lsb = mask & -mask;
+        const bit = 31 - Math.clz32(lsb);
+        subsetSum[mask] = subsetSum[mask ^ lsb] + remaining[bit].netMinor;
+      }
+
+      for (let mask = 1; mask < totalMasks; mask++) {
+        if (subsetSum[mask] !== 0) continue;
+
+        dp[mask] = 1;
+        choice[mask] = mask;
+
+        const lsb = mask & -mask;
+        for (let sub = (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask) {
+          if ((sub & lsb) === 0 || subsetSum[sub] !== 0) continue;
+          const rest = mask ^ sub;
+          const cand = dp[sub] + dp[rest];
+          if (cand > dp[mask] || (cand === dp[mask] && sub < choice[mask])) {
+            dp[mask] = cand;
+            choice[mask] = sub;
           }
         }
-        transfers.push(...settleSubsetGreedy(subset));
-        return;
       }
-      emitFromMask(chosen);
-      emitFromMask(mask ^ chosen);
-    };
 
-    emitFromMask(totalMasks - 1);
-  } else {
-    transfers = settleSubsetGreedy(active);
+      const emitFromMask = (mask: number): void => {
+        const chosen = choice[mask];
+        if (chosen === mask) {
+          const subset: Array<{ memberId: string; netMinor: number }> = [];
+          for (let i = 0; i < r; i++) {
+            if ((mask & (1 << i)) !== 0) {
+              subset.push(remaining[i]);
+            }
+          }
+          transfers.push(...settleSubsetGreedy(subset));
+          return;
+        }
+        emitFromMask(chosen);
+        emitFromMask(mask ^ chosen);
+      };
+
+      emitFromMask(totalMasks - 1);
+    } else {
+      transfers.push(...settleSubsetGreedy(remaining));
+    }
   }
 
   transfers.sort((a, b) => {
@@ -576,16 +702,15 @@ export function simplifyDebts(
 }
 
 function formatDateInTimeZone(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const year = parts.find((p) => p.type === "year")?.value ?? "";
-  const month = parts.find((p) => p.type === "month")?.value ?? "";
-  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const parts = getYmdFormatter(timeZone).formatToParts(date);
+  let year = "";
+  let month = "";
+  let day = "";
+  for (const part of parts) {
+    if (part.type === "year") year = part.value;
+    else if (part.type === "month") month = part.value;
+    else if (part.type === "day") day = part.value;
+  }
   return `${year}-${month}-${day}`;
 }
 
@@ -611,6 +736,7 @@ function enumerateCalendarDates(startYmd: string, endYmd: string): string[] {
 
 /**
  * Computes the complete deterministic trip analytics and settlement summary.
+ * @complexity Time: O(E * P_avg + D + M log M + 3^R) (single-pass O(E + M + D) aggregation plus debt minimization). Space: O(M + D + 2^R).
  */
 export function computeTripSummary(params: {
   members: MemberInput[];
