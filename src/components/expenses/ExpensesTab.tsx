@@ -369,7 +369,7 @@ export function ExpensesTab({
           type="button"
           onClick={openCreateSheet}
           aria-label="Add Expense"
-          className="fixed right-4 bottom-20 z-20 inline-flex h-14 items-center gap-2 rounded-full bg-indigo-600 px-5 text-sm font-bold text-white shadow-lg transition-transform hover:bg-indigo-700 active:scale-95 md:right-8 md:bottom-8"
+          className="fixed right-4 bottom-20 z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition-transform hover:bg-indigo-700 active:scale-95 md:right-8 md:bottom-8"
         >
           <Plus className="h-5 w-5" />
           <span>Add Expense</span>

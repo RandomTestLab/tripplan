@@ -159,7 +159,7 @@ function TripWorkspaceInner({
   const { trip, currentMember, members, stops, legs, expenses } = snapshot;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <TripHeader
         trip={trip}
         currentMember={currentMember}

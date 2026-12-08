@@ -69,9 +69,9 @@ export function WorkspaceNav({
       {/* Mobile fixed bottom bar */}
       <nav
         aria-label="Mobile trip navigation"
-        className="no-print fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden"
       >
-        <div className="grid grid-cols-5">
+        <div className="grid w-full grid-cols-5">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -80,14 +80,14 @@ export function WorkspaceNav({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold transition-colors ${
+                className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] leading-tight font-semibold transition-colors sm:text-xs ${
                   active
                     ? "text-indigo-600"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <Icon className="h-5 w-5" />
-                <span className="truncate">{tab.label}</span>
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="max-w-full truncate">{tab.label}</span>
               </button>
             );
           })}
