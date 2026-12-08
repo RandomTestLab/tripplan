@@ -86,6 +86,22 @@ All monetary math lives exclusively inside the pure, side-effect-free TypeScript
 
 ---
 
+---
+
+## Requirement-to-Code Traceability
+
+| Requirement / Edge Case | Verified Implementation (`src/`) | Verification / Tests (`tests/`) |
+| :--- | :--- | :--- |
+| **Integer Minor-Unit Finance Engine & Remainder Splits** | `src/lib/finance/engine.ts`, `src/lib/finance/types.ts`, `src/db/schema.ts` | `tests/finance.engine.test.ts` (Suites 1, 2, 4, 6, 7) |
+| **Late-Joiner / Early-Leaver Windows & Admin Override (`403`)** | `src/lib/finance/engine.ts` (`isMemberTimeEligible`, `resolveExpenseSplits`), `src/app/api/trips/[id]/expenses/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts`, `src/components/expenses/ExpenseSheet.tsx` | `tests/finance.engine.test.ts` (Suite 3), `tests/api.permissions-and-concurrency.test.ts` |
+| **Concurrent Stop Insert (`FOR UPDATE`) & Leg Ordering Invariants** | `src/app/api/trips/[id]/stops/route.ts`, `src/app/api/trips/[id]/stops/[stopId]/route.ts`, `src/app/api/trips/[id]/stops/reorder/route.ts`, `src/lib/route/topology.ts`, `src/lib/trip-helpers.ts` | `tests/api.permissions-and-concurrency.test.ts` (Concurrency & Leg Integrity suite) |
+| **Optimistic Concurrency Locking (`409 VERSION_CONFLICT`)** | `src/app/api/trips/[id]/stops/[stopId]/route.ts`, `src/app/api/trips/[id]/legs/[legId]/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts`, `src/app/api/trips/[id]/close/route.ts`, `src/app/api/trips/[id]/reopen/route.ts` | `tests/api.permissions-and-concurrency.test.ts` (`409 VERSION_CONFLICT` & `routeVersion` conflict) |
+| **Circular-Debt Cancellation & Subset-DP Minimization** | `src/lib/finance/engine.ts` (`simplifyDebts`), `src/lib/trip-summary.ts`, `src/components/summary/SettlementCards.tsx` | `tests/finance.engine.test.ts` (Suites 4, 5, 6, 7) |
+| **Role-Based Access (`ADMIN`/`MEMBER`), Last-Admin & `CLOSED` Lock** | `src/lib/auth.ts`, `src/app/api/trips/[id]/members/[mid]/route.ts`, `src/app/api/trips/[id]/close/route.ts`, `src/app/api/trips/[id]/reopen/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts` | `tests/api.permissions-and-concurrency.test.ts` (API Permissions suite) |
+| **Settlement Copy, Optional UPI ID Reference, CSV & PDF Print** | `src/lib/export.ts`, `src/lib/client/upi.ts`, `src/app/globals.css`, `src/components/expenses/ExpensesTab.tsx`, `src/components/summary/SummaryTab.tsx`, `src/components/summary/SettlementCards.tsx` | `tests/MANUAL_EVALUATOR_CHECKLIST.md` |
+
+---
+
 ## Tech Stack & Architecture
 
 | Layer | Technology |
@@ -110,23 +126,28 @@ src/
 │   ├── expenses/            # ExpenseCard, ExpenseSheet, ExpenseFilters, ExpensesTab
 │   ├── group/               # GroupTab, MemberEditModal
 │   ├── route/               # RouteTab, StopCard, LegConnector, StopEditorModal
-│   ├── summary/             # SummaryTab, Recharts charts, SettlementCards
+│   ├── summary/             # SummaryTab, Recharts charts, ChartTooltip, SettlementCards
 │   ├── trip/                # TripHeader, BottomNav, InviteModal, DemoSwitcherBar
 │   └── ui/                  # Accessible >=44px UI primitives
 ├── db/
 │   ├── index.ts             # Neon Pool (8s timeout + 1-retry cold-wake wrapper)
 │   └── schema.ts            # 6 PostgreSQL tables with CHECKs, FKs, and indexes
 └── lib/
+    ├── client/              # Typed API client, timezone datetime, UPI VPA storage, polling hook
     ├── finance/             # Pure deterministic financial engine (types.ts + engine.ts)
     ├── route/               # Route time derivation, overlap detection, topology helpers
     ├── validation/          # Shared Zod request schemas
     ├── auth.ts              # SHA-256 token hashing, HttpOnly wl_sessions cookie, RBAC guards
     ├── demo-seed.ts         # Idempotent GOA2026 seed transaction
-    └── export.ts            # Settlement copy formatter & CSV exporter
+    ├── export.ts            # Settlement copy formatter & CSV exporter
+    ├── http.ts              # Structured API error & JSON response helpers
+    ├── trip-helpers.ts      # Route stop/leg SQL queries with COLLATE "C" ordering
+    └── trip-summary.ts      # Server-side trip analytics & settlement aggregator
 scripts/
 └── seed.ts                  # CLI entrypoint for npm run db:seed
 tests/
-├── finance.engine.test.ts   # 26 unit + 100-trial property tests
+├── api.permissions-and-concurrency.test.ts  # Live API RBAC, 409 conflict & route concurrency tests
+├── finance.engine.test.ts                   # 26 unit + 100-trial property tests
 └── MANUAL_EVALUATOR_CHECKLIST.md
 ```
 
@@ -152,8 +173,9 @@ npm run typecheck
 npm test
 npm run build
 
-# 6. Start local dev server
+# 6. Start local dev/prod server and (optionally) run live API integration tests
 npm run dev
+# TEST_BASE_URL=http://127.0.0.1:3000 npm run test:api
 ```
 
 ---
