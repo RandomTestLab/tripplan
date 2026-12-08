@@ -57,9 +57,9 @@ export function SettlementCards({
   }
 
   return (
-    <div className="print-avoid-break rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+    <div className="print-avoid-break min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-1">
           <h3 className="text-base font-bold text-slate-900">
             Minimized Settlement Plan
           </h3>
@@ -115,41 +115,43 @@ export function SettlementCards({
             return (
               <div
                 key={`${tx.fromMemberId}->${tx.toMemberId}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 sm:gap-3 sm:px-4"
               >
-                <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
-                  <span className="inline-flex items-center gap-1.5 truncate">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900 sm:gap-2">
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{
                         backgroundColor: fromMember?.avatarColor ?? "#64748B",
                       }}
                     />
-                    {fromMember?.name ?? tx.fromMemberId}
+                    <span className="truncate">
+                      {fromMember?.name ?? tx.fromMemberId}
+                    </span>
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-indigo-600" />
-                  <span className="inline-flex items-center gap-1.5 truncate">
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{
                         backgroundColor: toMember?.avatarColor ?? "#64748B",
                       }}
                     />
-                    {toName}
+                    <span className="truncate">{toName}</span>
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   {upiUrl ? (
                     <a
                       href={upiUrl}
-                      className="no-print inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                      className="no-print inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-700 hover:bg-emerald-100"
                     >
                       UPI
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   ) : null}
-                  <span className="rounded-xl bg-indigo-50 px-3 py-1 font-mono text-sm font-bold text-indigo-700 tabular-nums">
+                  <span className="rounded-xl bg-indigo-50 px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap text-indigo-700 tabular-nums sm:px-3 sm:text-sm">
                     {formatMinorToDisplay(tx.amountMinor, currency)}
                   </span>
                 </div>

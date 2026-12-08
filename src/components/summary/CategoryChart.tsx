@@ -9,6 +9,7 @@ import type {
   CurrencyCode,
   ExpenseCategory,
 } from "@/lib/finance/types";
+import { ChartTooltip } from "./ChartTooltip";
 
 const CATEGORY_COLORS: Record<ExpenseCategory, string> = {
   stay: "#4F46E5",
@@ -49,7 +50,7 @@ export function CategoryChart({
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
       <h3 className="text-base font-bold text-slate-900">
         Category Breakdown
       </h3>
@@ -58,7 +59,7 @@ export function CategoryChart({
       </p>
 
       <div className="mt-4 grid grid-cols-1 items-center gap-4 lg:grid-cols-2">
-        <div className="h-[240px] w-full">
+        <div className="h-[240px] w-full min-w-0">
           {!mounted ? (
             <Skeleton className="h-[240px] w-full rounded-2xl" />
           ) : nonZero.length === 0 ? (
@@ -86,11 +87,13 @@ export function CategoryChart({
                   ))}
                 </Pie>
                 <Tooltip
-                  formatter={(value) =>
-                    typeof value === "number"
-                      ? formatMinorToDisplay(value, currency)
-                      : String(value ?? "")
-                  }
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{
+                    zIndex: 20,
+                    maxWidth: "185px",
+                    pointerEvents: "none",
+                  }}
+                  content={<ChartTooltip currency={currency} />}
                 />
               </PieChart>
             </ResponsiveContainer>

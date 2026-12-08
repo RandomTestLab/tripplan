@@ -50,8 +50,8 @@ export function BalancesTab({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold tracking-tight text-slate-900">
             Live Member Balances
           </h2>
@@ -60,11 +60,11 @@ export function BalancesTab({
             group.
           </p>
         </div>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             Total Spend
           </p>
-          <p className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+          <p className="font-mono text-base font-bold whitespace-nowrap text-slate-900 tabular-nums sm:text-lg">
             {formatMinorToDisplay(summary.totalCostMinor, currency)}
           </p>
         </div>
@@ -77,7 +77,7 @@ export function BalancesTab({
           return (
             <div
               key={balance.memberId}
-              className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
+              className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -93,14 +93,19 @@ export function BalancesTab({
                   </span>
                   {member?.leftAt ? <Badge tone="amber">Left</Badge> : null}
                 </div>
-                <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
-                  Paid {formatMinorToDisplay(balance.paidMinor, currency)} •
-                  Consumed{" "}
-                  {formatMinorToDisplay(balance.consumedMinor, currency)}
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-slate-500 tabular-nums">
+                  <span className="whitespace-nowrap">
+                    Paid {formatMinorToDisplay(balance.paidMinor, currency)}
+                  </span>
+                  <span aria-hidden="true">•</span>
+                  <span className="whitespace-nowrap">
+                    Consumed{" "}
+                    {formatMinorToDisplay(balance.consumedMinor, currency)}
+                  </span>
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex shrink-0 items-center justify-end gap-2">
                 <Badge
                   tone={
                     balance.netMinor > 0
@@ -110,7 +115,7 @@ export function BalancesTab({
                         : "neutral"
                   }
                 >
-                  <span className="font-mono text-sm font-bold tabular-nums">
+                  <span className="font-mono text-sm font-bold whitespace-nowrap tabular-nums sm:text-base">
                     {balance.netMinor > 0 ? "+" : ""}
                     {formatMinorToDisplay(balance.netMinor, currency)}
                   </span>

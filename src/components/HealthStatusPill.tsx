@@ -45,26 +45,35 @@ export function HealthStatusPill() {
 
   if (health.status === "loading") {
     return (
-      <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-xs">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-slate-400" />
-        Checking database health...
+      <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-600 shadow-xs sm:px-3.5 sm:py-1.5">
+        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-slate-400" />
+        <span className="sm:hidden">Checking DB...</span>
+        <span className="hidden sm:inline">Checking database health...</span>
       </div>
     );
   }
 
   if (health.status === "up") {
     return (
-      <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-medium text-emerald-700">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        Database Online • {health.ts}
+      <div
+        title={`Database Online • ${health.ts}`}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-emerald-700 sm:px-3.5 sm:py-1.5"
+      >
+        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+        <span className="sm:hidden">DB Online</span>
+        <span className="hidden sm:inline md:hidden">Database Online</span>
+        <span className="hidden md:inline">Database Online • {health.ts}</span>
       </div>
     );
   }
 
   return (
-    <div className="inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-medium text-rose-700">
-      <span className="h-2 w-2 rounded-full bg-rose-500" />
-      {health.message}
+    <div
+      title={health.message}
+      className="inline-flex max-w-[170px] shrink-0 items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 sm:max-w-none sm:px-3.5 sm:py-1.5"
+    >
+      <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+      <span className="truncate">{health.message}</span>
     </div>
   );
 }

@@ -122,7 +122,7 @@ export function SummaryTab({
             : "border-indigo-200 bg-indigo-50/60"
         }`}
       >
-        <div className="space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             {isClosed ? (
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
@@ -210,36 +210,36 @@ export function SummaryTab({
       ) : (
         <>
           {/* KPI Row */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="col-span-2 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:col-span-1">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 Total Trip Cost
               </p>
-              <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums sm:text-xl">
+              <p className="mt-1 font-mono text-xl font-bold break-all text-slate-900 tabular-nums sm:text-2xl sm:break-normal">
                 {formatMinorToDisplay(summary.totalCostMinor, currency)}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="col-span-2 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:col-span-1">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 Per-Member Avg
               </p>
-              <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums sm:text-xl">
+              <p className="mt-1 font-mono text-xl font-bold break-all text-slate-900 tabular-nums sm:text-2xl sm:break-normal">
                 {formatMinorToDisplay(summary.averagePerMemberMinor, currency)}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="col-span-1 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 Expenses Logged
               </p>
-              <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums sm:text-xl">
+              <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums sm:text-2xl">
                 {expenseCount}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="col-span-1 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 Transfers Needed
               </p>
-              <p className="mt-1 font-mono text-lg font-bold text-indigo-700 tabular-nums sm:text-xl">
+              <p className="mt-1 font-mono text-xl font-bold text-indigo-700 tabular-nums sm:text-2xl">
                 {summary.settlements.length}
               </p>
             </div>

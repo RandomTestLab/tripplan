@@ -13,7 +13,6 @@ import {
   Users,
 } from "lucide-react";
 import { HealthStatusPill } from "@/components/HealthStatusPill";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -157,12 +156,12 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-2 px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
               <Compass className="h-5 w-5" />
             </div>
-            <span className="text-lg font-bold tracking-tight text-slate-900">
+            <span className="truncate text-lg font-bold tracking-tight text-slate-900">
               WayLedger
             </span>
           </div>
@@ -170,14 +169,14 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1120px] px-4 py-8 sm:py-12">
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-10">
-          <Badge tone="indigo">
-            <Sparkles className="h-3.5 w-3.5" />
-            Collaborative Multi-Stop Trip &amp; Expense Ledger
-          </Badge>
+      <main className="mx-auto max-w-[1120px] px-4 py-6 sm:py-12">
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-10">
+          <div className="inline-flex max-w-full items-start gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs leading-snug font-semibold break-words whitespace-normal text-indigo-700">
+            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Collaborative Multi-Stop Trip &amp; Expense Ledger</span>
+          </div>
 
-          <h1 className="mt-4 max-w-2xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="mt-4 max-w-2xl text-3xl leading-tight font-extrabold tracking-tight text-slate-900 sm:text-5xl">
             Plan multi-stop routes together. Settle every rupee to the exact
             paisa.
           </h1>

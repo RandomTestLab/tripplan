@@ -18,6 +18,7 @@ import {
   type CurrencyCode,
   type MemberBalance,
 } from "@/lib/finance/types";
+import { ChartTooltip } from "./ChartTooltip";
 
 function formatAxisMinor(minor: number, currency: CurrencyCode): string {
   const { symbol, decimals } = CURRENCY_META[currency];
@@ -41,7 +42,7 @@ export function PaidVsConsumedChart({
   }, []);
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
       <h3 className="text-base font-bold text-slate-900">
         Paid vs. Consumed per Person
       </h3>
@@ -49,7 +50,7 @@ export function PaidVsConsumedChart({
         Compare what each traveler paid upfront/on-trip against their share.
       </p>
 
-      <div className="mt-4 h-[260px] w-full">
+      <div className="mt-4 h-[260px] w-full min-w-0">
         {!mounted ? (
           <Skeleton className="h-[260px] w-full rounded-2xl" />
         ) : (
@@ -73,12 +74,20 @@ export function PaidVsConsumedChart({
                 width={56}
               />
               <Tooltip
-                formatter={(value, name) => [
-                  typeof value === "number"
-                    ? formatMinorToDisplay(value, currency)
-                    : String(value ?? ""),
-                  name === "paidMinor" ? "Paid" : "Consumed",
-                ]}
+                allowEscapeViewBox={{ x: false, y: false }}
+                wrapperStyle={{
+                  zIndex: 20,
+                  maxWidth: "185px",
+                  pointerEvents: "none",
+                }}
+                content={
+                  <ChartTooltip
+                    currency={currency}
+                    formatName={(rawName) =>
+                      rawName === "paidMinor" ? "Paid" : "Consumed"
+                    }
+                  />
+                }
               />
               <Legend
                 formatter={(val) =>

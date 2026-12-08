@@ -11,12 +11,12 @@ import {
   YAxis,
 } from "recharts";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { formatMinorToDisplay } from "@/lib/finance/engine";
 import {
   CURRENCY_META,
   type CurrencyCode,
   type DailySpendPoint,
 } from "@/lib/finance/types";
+import { ChartTooltip } from "./ChartTooltip";
 
 function formatYmdShort(ymd: string): string {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -60,9 +60,9 @@ export function DailyTrendChart({
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h3 className="text-base font-bold text-slate-900">
             Day-wise Spending Trend
           </h3>
@@ -82,7 +82,7 @@ export function DailyTrendChart({
         </label>
       </div>
 
-      <div className="mt-4 h-[260px] w-full">
+      <div className="mt-4 h-[260px] w-full min-w-0">
         {!mounted ? (
           <Skeleton className="h-[260px] w-full rounded-2xl" />
         ) : (
@@ -106,12 +106,20 @@ export function DailyTrendChart({
                 width={56}
               />
               <Tooltip
-                formatter={(value) => [
-                  typeof value === "number"
-                    ? formatMinorToDisplay(value, currency)
-                    : String(value ?? ""),
-                  includeUpfront ? "Total Spend" : "On-Trip Spend",
-                ]}
+                allowEscapeViewBox={{ x: false, y: false }}
+                wrapperStyle={{
+                  zIndex: 20,
+                  maxWidth: "185px",
+                  pointerEvents: "none",
+                }}
+                content={
+                  <ChartTooltip
+                    currency={currency}
+                    formatName={() =>
+                      includeUpfront ? "Total Spend" : "On-Trip Spend"
+                    }
+                  />
+                }
               />
               <Bar
                 dataKey={includeUpfront ? "totalMinor" : "onTripMinor"}

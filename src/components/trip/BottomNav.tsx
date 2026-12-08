@@ -80,7 +80,7 @@ export function WorkspaceNav({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] leading-tight font-semibold transition-colors sm:text-xs ${
+                className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 px-0 py-1.5 text-[10px] leading-none font-semibold tracking-tight transition-colors sm:text-xs ${
                   active
                     ? "text-indigo-600"
                     : "text-slate-500 hover:text-slate-800"
