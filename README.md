@@ -87,13 +87,21 @@ All monetary math lives exclusively inside the pure, side-effect-free TypeScript
 2. **Membership-Time Windows & Overrides:**
    - `isMemberTimeEligible` enforces exact inclusive millisecond boundaries (`joinedAt <= expenseAt` and `leftAt === null || expenseAt <= leftAt`).
    - `resolveExpenseSplits` authorizes `isUpfront` bookings without overrides, rejects unauthorized out-of-window splits from `MEMBER` actors with `403 FORBIDDEN_OVERRIDE`, and flags `ADMIN`-authorized exceptions with `isOverride = true`.
-3. **Zero-Sum Subset DP Debt Simplification (`M <= 12`) + Greedy Fallback (`M > 12`):**
-   - `simplifyDebts` partitions active non-zero net balances into the maximum number of disjoint zero-sum subsets using a `2^M` bitmask DP (`M <= 12`), reducing transactions to the provable global minimum `M - k` and canceling circular debts (e.g., `A → B → C → A` cancels to `0` transfers).
-   - Groups with `M > 12` fall back deterministically to largest-debtor / largest-creditor greedy matching (`<= M - 1` transfers).
+3. **Zero-Sum Subset DP Debt Simplification (`R <= 14`) + Heap Greedy Fallback (`R > 14`):**
+   - `simplifyDebts` first pre-eliminates exact opposite-balance pairs (`+x / -x`) in deterministic `memberId` order, then partitions remaining non-zero balances into the maximum number of disjoint zero-sum subsets using typed-array bitmask DP (`Float64Array`, `Uint8Array`, `Int32Array`, `EXACT_DP_MAX_ACTIVE = 14`) to hit the provable minimum transfer count and cancel circular debts (e.g., `A → B → C → A` cancels to `0` transfers).
+   - Larger remaining sets (`R > 14`) fall back deterministically to an $O(N \log N)$ `MaxBalanceHeap` largest-debtor / largest-creditor matcher (`<= R - 1` transfers).
 4. **Route Concurrency Control:**
-   - Route topology mutations lock the parent `trips` row via `SELECT ... FOR UPDATE`, re-read current neighbor ranks inside the transaction, allocate lexicographic keys with `fractional-indexing`, and enforce `expectedVersion` / `expectedRouteVersion` optimistic concurrency (`409 VERSION_CONFLICT`).
+   - Route topology mutations lock the parent `trips` row via `SELECT ... FOR UPDATE` (`withLockedTripMutation`), re-read current neighbor ranks inside the transaction, allocate lexicographic keys with `fractional-indexing`, and enforce `expectedVersion` / `expectedRouteVersion` optimistic concurrency (`409 VERSION_CONFLICT`).
 
 ---
+
+## Performance & Resource Efficiency
+
+- **Finance Engine Complexity & Formatter Caching (`src/lib/finance/engine.ts`, `src/lib/client/datetime.ts`):** Single-pass $O(E \cdot P_{\text{avg}} + M \log M)$ ledger and analytics aggregation using `Map` lookups, bounded module-scoped `Intl` formatter caches (FIFO cap of `64` server timezone formatters and `32` client formatters), opposite-pair pre-pruning, typed-array subset DP (`<= 14`), and an $O(N \log N)$ binary max-heap fallback.
+- **Database Indexing, Parallelism & Batched Writes (`src/db/schema.ts`, `src/app/api/**`):** Explicit composite/unique PostgreSQL indexes on every hot filter and join key (`idx_stops_trip_rank`, `idx_expenses_trip_date`, `idx_splits_expense_member`, etc.), `Promise.all` parallelization across independent reads (`trips/[id]`, `expenses/[eid]`, `join/[code]`, `computeSummaryForTrip`), single batched `.values([...])` split writes, and single-statement batched `CASE` updates on stop reorders.
+- **Dynamic Chart Loading & Minimal Client Bundle (`src/components/summary/SummaryTab.tsx`):** Recharts visualization modules (`CategoryChart`, `DailyTrendChart`, `PaidVsConsumedChart`) load on demand via `next/dynamic(..., { ssr: false })` with skeleton placeholders, keeping the initial `/t/[tripId]` route bundle compact (`141 kB` First Load JS, `29 kB` route JS).
+- **Visibility-Aware Sync & Abort Hygiene (`src/lib/client/useTripSync.ts`):** Polling pauses when the tab is hidden, aborts stale fetches on unmount or trip navigation with `AbortController`, and skips redundant React state commits whenever `trip.version`, `trip.dataVersion`, `trip.routeVersion`, and `currentMember.id` are unchanged.
+- **Memoized Rendering & Hook Decomposition:** List items (`ExpenseCard` wrapped in `React.memo`), `O(1)` `Map` lookups (`legByFromStopId` in `RouteTab`), and shared unmount-safe hooks (`useToastQueue`, `useCopyFeedback`, `useExpenseForm`) prevent unnecessary card re-renders and timer leaks.
 
 ---
 
@@ -102,12 +110,12 @@ All monetary math lives exclusively inside the pure, side-effect-free TypeScript
 | Requirement / Edge Case | Verified Implementation (`src/`) | Verification / Tests (`tests/`) |
 | :--- | :--- | :--- |
 | **Integer Minor-Unit Finance Engine & Remainder Splits** | `src/lib/finance/engine.ts`, `src/lib/finance/types.ts`, `src/db/schema.ts` | `tests/finance.engine.test.ts` (Suites 1, 2, 4, 6, 7) |
-| **Late-Joiner / Early-Leaver Windows & Admin Override (`403`)** | `src/lib/finance/engine.ts` (`isMemberTimeEligible`, `resolveExpenseSplits`), `src/app/api/trips/[id]/expenses/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts`, `src/components/expenses/ExpenseSheet.tsx` | `tests/finance.engine.test.ts` (Suite 3), `tests/api.permissions-and-concurrency.test.ts` |
-| **Concurrent Stop Insert (`FOR UPDATE`) & Leg Ordering Invariants** | `src/app/api/trips/[id]/stops/route.ts`, `src/app/api/trips/[id]/stops/[stopId]/route.ts`, `src/app/api/trips/[id]/stops/reorder/route.ts`, `src/lib/route/topology.ts`, `src/lib/trip-helpers.ts` | `tests/api.permissions-and-concurrency.test.ts` (Concurrency & Leg Integrity suite) |
-| **Optimistic Concurrency Locking (`409 VERSION_CONFLICT`)** | `src/app/api/trips/[id]/stops/[stopId]/route.ts`, `src/app/api/trips/[id]/legs/[legId]/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts`, `src/app/api/trips/[id]/close/route.ts`, `src/app/api/trips/[id]/reopen/route.ts` | `tests/api.permissions-and-concurrency.test.ts` (`409 VERSION_CONFLICT` & `routeVersion` conflict) |
-| **Circular-Debt Cancellation & Subset-DP Minimization** | `src/lib/finance/engine.ts` (`simplifyDebts`), `src/lib/trip-summary.ts`, `src/components/summary/SettlementCards.tsx` | `tests/finance.engine.test.ts` (Suites 4, 5, 6, 7) |
-| **Role-Based Access (`ADMIN`/`MEMBER`), Last-Admin & `CLOSED` Lock** | `src/lib/auth.ts`, `src/app/api/trips/[id]/members/[mid]/route.ts`, `src/app/api/trips/[id]/close/route.ts`, `src/app/api/trips/[id]/reopen/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts` | `tests/api.permissions-and-concurrency.test.ts` (API Permissions suite) |
-| **Settlement Copy, Optional UPI ID Reference, CSV & PDF Print** | `src/lib/export.ts`, `src/lib/client/upi.ts`, `src/app/globals.css`, `src/components/expenses/ExpensesTab.tsx`, `src/components/summary/SummaryTab.tsx`, `src/components/summary/SettlementCards.tsx` | `tests/MANUAL_EVALUATOR_CHECKLIST.md` |
+| **Late-Joiner / Early-Leaver Windows & Admin Override (`403`)** | `src/lib/finance/engine.ts` (`isMemberTimeEligible`, `resolveExpenseSplits`), `src/app/api/trips/[id]/expenses/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts`, `src/components/expenses/ExpenseSheet.tsx`, `src/components/expenses/ExpenseSplitSection.tsx`, `src/hooks/useExpenseForm.ts` | `tests/finance.engine.test.ts` (Suite 3), `tests/api.permissions-and-concurrency.test.ts` |
+| **Concurrent Stop Insert (`FOR UPDATE`) & Leg Ordering Invariants** | `src/lib/api/helpers.ts` (`withLockedTripMutation`), `src/app/api/trips/[id]/stops/route.ts`, `src/app/api/trips/[id]/stops/[stopId]/route.ts`, `src/app/api/trips/[id]/stops/reorder/route.ts`, `src/lib/route/topology.ts`, `src/lib/trip-helpers.ts` | `tests/api.permissions-and-concurrency.test.ts` (Concurrency & Leg Integrity suite) |
+| **Optimistic Concurrency Locking (`409 VERSION_CONFLICT`)** | `src/lib/api/helpers.ts` (`assertExpectedVersion`), `src/app/api/trips/[id]/stops/[stopId]/route.ts`, `src/app/api/trips/[id]/legs/[legId]/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts`, `src/app/api/trips/[id]/close/route.ts`, `src/app/api/trips/[id]/reopen/route.ts` | `tests/api.permissions-and-concurrency.test.ts` (`409 VERSION_CONFLICT` & `routeVersion` conflict) |
+| **Circular-Debt Cancellation & Subset-DP Minimization** | `src/lib/finance/engine.ts` (`simplifyDebts`), `src/lib/trip-summary.ts`, `src/components/summary/SettlementCards.tsx`, `src/components/summary/SettlementTransferRow.tsx` | `tests/finance.engine.test.ts` (Suites 4, 5, 6, 7) |
+| **Role-Based Access (`ADMIN`/`MEMBER`), Last-Admin & `CLOSED` Lock** | `src/lib/auth.ts`, `src/lib/api/helpers.ts`, `src/app/api/trips/[id]/members/[mid]/route.ts`, `src/app/api/trips/[id]/close/route.ts`, `src/app/api/trips/[id]/reopen/route.ts`, `src/app/api/trips/[id]/expenses/[eid]/route.ts` | `tests/api.permissions-and-concurrency.test.ts` (API Permissions suite) |
+| **Settlement Copy, Optional UPI ID Reference, CSV & PDF Print** | `src/lib/export.ts`, `src/lib/client/upi.ts`, `src/app/globals.css`, `src/components/expenses/ExpensesTab.tsx`, `src/components/expenses/BalanceSummaryCard.tsx`, `src/components/summary/SummaryTab.tsx`, `src/components/summary/SettlementCards.tsx` | `tests/MANUAL_EVALUATOR_CHECKLIST.md` |
 
 ---
 
@@ -121,7 +129,7 @@ All monetary math lives exclusively inside the pure, side-effect-free TypeScript
 | Validation | Zod |
 | Database & ORM | Neon Serverless PostgreSQL + Drizzle ORM (`drizzle-orm`, `drizzle-kit`) |
 | Route Ordering | `fractional-indexing` |
-| Testing | Vitest (unit + 100-trial property suite) |
+| Testing | Vitest (unit + 100-trial property + live API integration suites) |
 
 ```text
 src/
@@ -131,27 +139,35 @@ src/
 │   ├── t/[tripId]/          # 5-tab mobile-first Trip Workspace
 │   └── page.tsx             # Landing page (Demo CTA, Create Trip, Join Code, Recent Trips)
 ├── components/
-│   ├── balances/            # Live member balance breakdown
-│   ├── expenses/            # ExpenseCard, ExpenseSheet, ExpenseFilters, ExpensesTab
+│   ├── balances/            # BalancesTab (live member breakdown & optional UPI ID reference)
+│   ├── expenses/            # ExpensesTab, BalanceSummaryCard, ExpenseCard, ExpenseFilters, ExpenseSheet, ExpenseSplitSection
 │   ├── group/               # GroupTab, MemberEditModal
 │   ├── route/               # RouteTab, StopCard, LegConnector, StopEditorModal
-│   ├── summary/             # SummaryTab, Recharts charts, ChartTooltip, SettlementCards
+│   ├── summary/             # SummaryTab (dynamic Recharts), ChartTooltip, SettlementCards, SettlementTransferRow
 │   ├── trip/                # TripHeader, BottomNav, InviteModal, DemoSwitcherBar
-│   └── ui/                  # Accessible >=44px UI primitives
+│   ├── ui/                  # Accessible >=44px UI primitives
+│   └── HealthStatusPill.tsx # Live /api/health status badge with AbortController cleanup
 ├── db/
 │   ├── index.ts             # Neon Pool (8s timeout + 1-retry cold-wake wrapper)
 │   └── schema.ts            # 6 PostgreSQL tables with CHECKs, FKs, and indexes
+├── hooks/
+│   ├── useCopyFeedback.ts   # Clipboard copy feedback hook with unmount timer cleanup
+│   ├── useExpenseForm.ts    # Expense form state, time-window filtering & split preview calculations
+│   ├── useToastQueue.ts     # Auto-dismissing toast queue with unmount cleanup
+│   └── useTripWorkspace.ts  # Token bootstrap, active tab & background sync coordinator
 └── lib/
-    ├── client/              # Typed API client, timezone datetime, UPI VPA storage, polling hook
+    ├── api/                 # Shared row-locked transaction & optimistic-lock helpers (helpers.ts)
+    ├── client/              # Typed API client, cached timezone formatters, UPI VPA storage, visibility-aware polling
     ├── finance/             # Pure deterministic financial engine (types.ts + engine.ts)
     ├── route/               # Route time derivation, overlap detection, topology helpers
     ├── validation/          # Shared Zod request schemas
     ├── auth.ts              # SHA-256 token hashing, HttpOnly wl_sessions cookie, RBAC guards
+    ├── constants.ts         # Centralized intervals, categories, split types, currency & validation constants
     ├── demo-seed.ts         # Idempotent GOA2026 seed transaction
     ├── export.ts            # Settlement copy formatter & CSV exporter
-    ├── http.ts              # Structured API error & JSON response helpers
+    ├── http.ts              # Structured API error & no-store JSON response helpers
     ├── trip-helpers.ts      # Route stop/leg SQL queries with COLLATE "C" ordering
-    └── trip-summary.ts      # Server-side trip analytics & settlement aggregator
+    └── trip-summary.ts      # Parallelized server-side trip analytics & settlement aggregator
 scripts/
 └── seed.ts                  # CLI entrypoint for npm run db:seed
 tests/
